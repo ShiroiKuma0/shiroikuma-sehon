@@ -25,26 +25,34 @@ import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Business
-import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.ShortText
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,18 +61,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import shiroikuma.sehon.Opened
 import shiroikuma.sehon.R
 import shiroikuma.sehon.core.input.BookKind
 import shiroikuma.sehon.core.meta.BookMeta
 import shiroikuma.sehon.core.meta.FileName
+import shiroikuma.sehon.core.meta.NameParser
+import shiroikuma.sehon.core.meta.TitleForm
 import shiroikuma.sehon.core.meta.Vocabulary
+import shiroikuma.sehon.core.pdf.PdfTrouble
 import shiroikuma.sehon.sk.RowIcon
 import shiroikuma.sehon.sk.Ruled
 import shiroikuma.sehon.sk.SK_EDGE
@@ -79,9 +94,26 @@ import shiroikuma.sehon.sk.SkUi
 import shiroikuma.sehon.sk.labelSp
 import shiroikuma.sehon.sk.noteSp
 import shiroikuma.sehon.sk.rowIconGutter
+import shiroikuma.sehon.sk.skFold
 import shiroikuma.sehon.store.Library
+import shiroikuma.sehon.store.MadeBook
+import shiroikuma.sehon.store.MadeBooks
+import shiroikuma.sehon.store.Output
+import shiroikuma.sehon.store.Place
+import shiroikuma.sehon.store.SetFlag
 import shiroikuma.sehon.store.SetText
 import shiroikuma.sehon.store.Settings
+
+/** The reader the books are made for. */
+private const val READER = "shiroikuma.shosekietsuran"
+
+/** The name of a directory books are saved into, as a sentence carries it: "Export directory". */
+@Composable
+internal fun placeName(place: Place): String = stringResource(if (place == Place.LIBRARY) R.string.place_library else R.string.place_export)
+
+internal fun placeIcon(place: Place): ImageVector = if (place == Place.LIBRARY) Icons.Rounded.LocalLibrary else Icons.Rounded.SaveAlt
+
+internal fun placeRole(place: Place): SkRole = if (place == Place.LIBRARY) SkRole.PLACE_LIBRARY else SkRole.PLACE_EXPORT
 
 /** A list of words that survives the screen being made anew. */
 private val WORDS = listSaver<List<String>, String>({ it }, { it })
@@ -100,7 +132,8 @@ internal fun languageName(code: String): String {
  * the book will be saved under, live. The main pill is "Save" for a PDF and "Convert" for every
  * other kind; "Look up" and "Cover" are thin pills beside it.
  *
- * In this build the form opens and is filled in, and nothing is saved yet.
+ * A PDF is saved from here, into the library directory or the export directory: its metadata is
+ * written and it lands there under the name shown. Converting the other kinds comes with the next builds.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -123,10 +156,54 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
     var description by rememberSaveable(key) { mutableStateOf(found.description) }
     var moreTags by rememberSaveable { mutableStateOf(false) }
     val vocabulary = Library.vocabulary
+    val context = LocalContext.current
 
-    val meta = BookMeta(title, subtitle, authors, tags, language, year.toIntOrNull(), year, publisher, series, seriesIndex, isbn, description)
+    // The day of publication the file named is kept as long as the year in the form is still its year.
+    val date = if (year.length == 4 && found.date.startsWith(year)) found.date else year
+    val meta = BookMeta(title, subtitle, authors, tags, language, year.toIntOrNull(), date, publisher, series, seriesIndex, isbn, description)
     val name = FileName.of(meta, kind.output, Settings.value(SetText.NAME_PREFIX), Settings.languages, Settings.value(SetText.NAME_OTHERWISE))
     val later = stringResource(R.string.form_later)
+
+    // What lies in the two directories, read once: the form warns of a book that is there already.
+    val trees = remember { Place.entries.associateWith { it.tree(context) } }
+    var there by remember { mutableStateOf<Map<Place, List<String>>>(emptyMap()) }
+    LaunchedEffect(trees) { there = withContext(Dispatchers.IO) { trees.mapValues { (_, tree) -> if (tree == null) emptyList() else Output.entries(context, tree).map { it.name } } } }
+    val table = Settings.languages
+    val known = remember(there, table) {
+        there.mapValues { (_, names) -> names.mapNotNull { n -> NameParser.template(n, table)?.let { Triple(n, skFold(it.title), it.authors.map(::skFold).toSet()) } } }
+    }
+    // The book this one would stand beside, in each directory: one of the same title and authors.
+    val same = remember(known, title, subtitle, authors) {
+        val mine = skFold(FileName.title(meta)); val people = authors.map(::skFold).toSet()
+        if (mine.isBlank()) emptyMap() else known.mapNotNull { (place, books) -> books.firstOrNull { it.second == mine && it.third == people }?.let { place to it.first } }.toMap()
+    }
+    // The save: where to, running, or how it ended.
+    var target by remember { mutableStateOf(Place.LIBRARY) }
+    var saving by remember { mutableStateOf(false) }
+    var outcome by remember { mutableStateOf<Output.Outcome?>(null) }
+    // A book opened again from the directory it is saved into, under another name: what becomes of the old file is asked first.
+    var renamed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun save(place: Place, replace: Boolean = false, removeOld: Boolean? = null) {
+        val source = opened.file
+        val tree = trees[place]
+        if (tree == null || source == null || saving) return
+        target = place
+        if (opened.origin == place && opened.name != name && removeOld == null) { renamed = true; return }
+        saving = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { Output.savePdf(context.applicationContext, source, meta, name, tree, replace, opened.uri.takeIf { removeOld == true }) }
+            saving = false
+            if (result is Output.Outcome.Saved) {
+                MadeBooks.add(
+                    MadeBook(result.name, FileName.title(meta), authors.joinToString(" & "), kind.label, true, System.currentTimeMillis(), "", place.key, result.uri.toString()),
+                    gone = setOfNotNull(result.name, opened.name.takeIf { removeOld == true }),
+                )
+                there = there + (place to (there[place].orEmpty() - setOfNotNull(opened.name.takeIf { removeOld == true }) + result.name))
+            }
+            outcome = result
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
         TitleBar(stringResource(R.string.form_title), onBack)
@@ -160,7 +237,11 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
                 // The languages of the file-name table, as pills: the chosen one is the thick one; a tap on it takes the choice back.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Settings.languages.keys.forEach { code ->
-                        SkPill(languageName(code), main = language == code, textSize = noteSp()) { language = if (language == code) "" else code }
+                        SkPill(languageName(code), main = language == code, textSize = noteSp()) {
+                            language = if (language == code) "" else code
+                            // The article is taken by the book's language: with the language known, it moves to the title's end.
+                            if (language.isNotEmpty() && Settings.on(SetFlag.ARTICLE_LAST)) title = TitleForm.articleLast(title, language)
+                        }
                     }
                 }
             }
@@ -184,19 +265,100 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
             // The name the book is saved under, as it comes out of the fields above.
             Field(stringResource(R.string.form_field_name), Icons.Rounded.DriveFileRenameOutline, SkRole.FORM_NAME_ICON, tag = name, tagRole = SkRole.FORM_NAME_TEXT,
                 note = stringResource(R.string.form_name_note))
+            same.forEach { (place, other) ->
+                Text(if (other == name) stringResource(R.string.form_exists_name, placeName(place)) else stringResource(R.string.form_exists_book, placeName(place), other),
+                    color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE + rowIconGutter(), end = SK_EDGE, top = 4.dp))
+            }
             Spacer(Modifier.height(12.dp))
         }
         SkDivider()
-        // The actions: the one the form is for, thick; the others thin. None of them works in this build: held or tapped, each says so.
+        // The actions: the one the form is for, thick; the others thin. What does not work yet says so, held or tapped.
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = SK_EDGE, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SkPill(stringResource(R.string.form_lookup), icon = Icons.Rounded.TravelExplore, iconTint = SkUi.color(SkRole.FORM_LOOKUP_ICON), enabled = false, onLongClick = { SkToast.show(later, long = true) }) {}
-            SkPill(stringResource(R.string.form_cover), opens = true, icon = Icons.Rounded.Image, iconTint = SkUi.color(SkRole.FORM_COVER_ICON), enabled = false, onLongClick = { SkToast.show(later, long = true) }) {}
-            SkPill(stringResource(if (kind == BookKind.PDF) R.string.form_save else R.string.form_convert), main = true, icon = if (kind == BookKind.PDF) Icons.Rounded.Save else Icons.Rounded.AutoStories,
-                iconTint = SkUi.color(if (kind == BookKind.PDF) SkRole.KIND_PDF else SkRole.KIND_EPUB), enabled = false, onLongClick = { SkToast.show(later, long = true) }) {}
+            // A PDF has no cover of its own to set: the reader draws its first page.
+            if (kind != BookKind.PDF) SkPill(stringResource(R.string.form_cover), opens = true, icon = Icons.Rounded.Image, iconTint = SkUi.color(SkRole.FORM_COVER_ICON), enabled = false, onLongClick = { SkToast.show(later, long = true) }) {}
+            if (kind == BookKind.PDF) {
+                // One pill for each directory; the library, which the app is for, is the thick one.
+                val ready = !saving && opened.file != null && FileName.title(meta).isNotBlank()
+                Place.entries.forEach { place ->
+                    val unset = stringResource(R.string.place_unset, placeName(place))
+                    SkPill(
+                        stringResource(if (saving && target == place) R.string.form_saving else if (place == Place.LIBRARY) R.string.form_save_library else R.string.form_save_export),
+                        main = place == Place.LIBRARY, icon = placeIcon(place), iconTint = SkUi.color(placeRole(place)), enabled = ready && trees[place] != null,
+                        onLongClick = { if (trees[place] == null) SkToast.show(unset, long = true) },
+                    ) { save(place) }
+                }
+            } else SkPill(stringResource(R.string.form_convert), main = true, icon = Icons.Rounded.AutoStories, iconTint = SkUi.color(SkRole.KIND_EPUB), enabled = false, onLongClick = { SkToast.show(later, long = true) }) {}
         }
-        Text(later, color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
+        when {
+            kind != BookKind.PDF -> Text(later, color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
+            trees.values.all { it == null } -> Text(stringResource(R.string.home_no_output), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
+            opened.file == null -> Text(stringResource(R.string.form_unread), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
+        }
     }
     if (moreTags) TagsDialog(vocabulary, tags, { tags = it }) { moreTags = false }
+    when (val o = outcome) {
+        is Output.Outcome.Saved -> {
+            // The reader the books are made for is brought to the front on a tap; it is sent no file, which would make it a second copy.
+            val reader = remember { runCatching { context.packageManager.getLaunchIntentForPackage(READER) }.getOrNull() }
+            SkDialog(
+                onDismiss = { outcome = null; onBack() }, title = stringResource(R.string.saved_title), icon = Icons.Rounded.CheckCircle, iconTint = SkUi.color(SkRole.ICON_CALL),
+                buttons = {
+                    if (reader != null) SkPill(stringResource(R.string.saved_open_reader), icon = Icons.AutoMirrored.Rounded.MenuBook, iconTint = SkUi.color(SkRole.KIND_EPUB)) {
+                        outcome = null; onBack(); runCatching { context.startActivity(reader) }
+                    }
+                    SkPill(stringResource(R.string.sk_ok), main = true) { outcome = null; onBack() }
+                },
+            ) {
+                Text(o.name, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = noteSp())
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(if (o.name == name) R.string.saved_pdf_text else R.string.saved_renamed_text, placeName(target)))
+            }
+        }
+        is Output.Outcome.Exists -> SkDialog(
+            onDismiss = { outcome = null }, title = stringResource(R.string.exists_title), icon = Icons.Rounded.Warning, warns = true,
+            buttons = {
+                SkPill(stringResource(R.string.exists_replace), icon = Icons.Rounded.DeleteForever, destructive = true) { outcome = null; save(target, replace = true, removeOld = false) }
+                SkPill(stringResource(R.string.sk_cancel), main = true) { outcome = null }
+            },
+        ) {
+            Text(o.name, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = noteSp())
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.exists_text, placeName(target)))
+        }
+        is Output.Outcome.Refused -> SkDialog(
+            onDismiss = { outcome = null }, title = stringResource(R.string.pdf_refused_title), icon = Icons.Rounded.Warning, warns = true,
+            buttons = { SkPill(stringResource(R.string.sk_ok), main = true) { outcome = null } },
+        ) {
+            Text(stringResource(when (o.trouble) { PdfTrouble.ENCRYPTED -> R.string.pdf_refused_encrypted; PdfTrouble.DRM -> R.string.pdf_refused_drm; PdfTrouble.DAMAGED -> R.string.pdf_refused_damaged }))
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.nothing_saved))
+        }
+        is Output.Outcome.Failed -> SkDialog(
+            onDismiss = { outcome = null }, title = stringResource(R.string.save_failed_title), icon = Icons.Rounded.Warning, warns = true,
+            buttons = { SkPill(stringResource(R.string.sk_ok), main = true) { outcome = null } },
+        ) {
+            Text(stringResource(R.string.save_failed_text, placeName(target)))
+            Spacer(Modifier.height(8.dp))
+            Text(o.reason, fontFamily = FontFamily.Monospace, fontSize = noteSp())
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.nothing_saved))
+        }
+        null -> Unit
+    }
+    if (renamed) SkDialog(
+        onDismiss = { renamed = false }, title = stringResource(R.string.renamed_title), icon = Icons.Rounded.DriveFileRenameOutline, iconTint = SkUi.color(SkRole.FORM_NAME_ICON),
+        buttons = {
+            SkPill(stringResource(R.string.renamed_remove), icon = Icons.Rounded.DeleteForever, destructive = true) { renamed = false; save(target, removeOld = true) }
+            SkPill(stringResource(R.string.renamed_keep)) { renamed = false; save(target, removeOld = false) }
+            SkPill(stringResource(R.string.sk_cancel), main = true) { renamed = false }
+        },
+    ) {
+        Text(stringResource(R.string.renamed_text, placeName(target)))
+        Spacer(Modifier.height(8.dp))
+        Text(opened.name, fontFamily = FontFamily.Monospace, fontSize = noteSp())
+        if (target == Place.LIBRARY) { Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.renamed_position)) }
+    }
 }
 
 /**

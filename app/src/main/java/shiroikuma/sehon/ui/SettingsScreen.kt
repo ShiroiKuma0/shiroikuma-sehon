@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ShortText
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -81,7 +82,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
         TitleBar(stringResource(R.string.set_title), onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Section("set_output", R.string.set_sec_output, Icons.Rounded.SaveAlt, SkRole.SEC_REACH) { OutputSection() }
+            Section("set_output", R.string.set_sec_output, Icons.Rounded.Folder, SkRole.SEC_REACH) { OutputSection() }
             Section("set_name", R.string.set_sec_name, Icons.Rounded.DriveFileRenameOutline, SkRole.SEC_WORDS) { NameSection() }
             Section("set_books", R.string.set_sec_books, Icons.Rounded.AutoStories, SkRole.SEC_FRAME) { BooksSection() }
             Section("set_lookup", R.string.set_sec_lookup, Icons.Rounded.TravelExplore, SkRole.SEC_CONTROLS) { LookupSection() }
@@ -98,16 +99,17 @@ private fun Section(key: String, title: Int, icon: ImageVector, tint: SkRole, co
     if (open) content()
 }
 
-/** Output: where the books are saved, and where the original of a repaired book goes. */
+/** The directories: the library the reader reads from, the export directory, and where the original of a repaired book goes. */
 @Composable
 private fun OutputSection() {
-    DirectoryRow(SetText.OUTPUT_DIR, R.string.set_output_dir, R.string.set_output_dir_note, Icons.Rounded.LocalLibrary, main = true)
-    DirectoryRow(SetText.BACKUP_DIR, R.string.set_backup_dir, R.string.set_backup_dir_note, Icons.Rounded.Inventory2, main = false)
+    DirectoryRow(SetText.LIBRARY_DIR, R.string.set_library_dir, R.string.set_library_dir_note, Icons.Rounded.LocalLibrary, SkRole.PLACE_LIBRARY, main = true)
+    DirectoryRow(SetText.EXPORT_DIR, R.string.set_export_dir, R.string.set_export_dir_note, Icons.Rounded.SaveAlt, SkRole.PLACE_EXPORT, main = false)
+    DirectoryRow(SetText.BACKUP_DIR, R.string.set_backup_dir, R.string.set_backup_dir_note, Icons.Rounded.Inventory2, SkRole.ICON_SHARE, main = false)
 }
 
 /** A directory chosen through the system's picker; the right to it is kept across restarts. Unset, the row's explanation is in the warning's red. */
 @Composable
-private fun DirectoryRow(setting: SetText, label: Int, note: Int, icon: ImageVector, main: Boolean) {
+private fun DirectoryRow(setting: SetText, label: Int, note: Int, icon: ImageVector, tint: SkRole, main: Boolean) {
     val context = LocalContext.current
     var again by remember { mutableStateOf(0) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -118,7 +120,7 @@ private fun DirectoryRow(setting: SetText, label: Int, note: Int, icon: ImageVec
     }
     val granted = again.let { Settings.directory(context, setting) }
     val shown = granted?.let { SkBackup.directoryName(it.toString()) } ?: stringResource(R.string.set_dir_unset)
-    ActionRow(stringResource(label, shown), icon, SkRole.ICON_SHARE, description = stringResource(note), descriptionWarns = granted == null, main = main, opens = true, find = stringResource(label, "").trim().trimEnd(':', '：')) {
+    ActionRow(stringResource(label, shown), icon, tint, description = stringResource(note), descriptionWarns = granted == null, main = main, opens = true, find = stringResource(label, "").trim().trimEnd(':', '：')) {
         runCatching { picker.launch(Settings.value(setting).takeIf { it.isNotEmpty() }?.let(Uri::parse)) }
     }
 }

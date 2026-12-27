@@ -37,6 +37,13 @@ object LanguageCodes {
         }
     }
 
+    private val TWO: Map<String, String> by lazy {
+        HashMap<String, String>().apply { Locale.getISOLanguages().forEach { two -> runCatching { Locale.forLanguageTag(two).isO3Language }.getOrNull()?.takeIf { it.length == 3 }?.let { putIfAbsent(BIBLIOGRAPHIC[it] ?: it, two) } } }
+    }
+
+    /** The code of two letters for [language] ("cs" for "ces"), as metadata writes a language; the code of three where there is none. */
+    fun iso2(language: String): String = iso3(language).let { TWO[it] ?: it }
+
     /** The number [language] has in the file name: from [table], or [otherwise]. */
     fun number(language: String, table: Map<String, String> = DEFAULTS, otherwise: String = OTHERWISE): String = table[iso3(language)] ?: otherwise
 

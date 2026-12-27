@@ -23,12 +23,15 @@ dependencies {
 
 // Tests against real books read two paths from local.properties and are skipped without them — no
 // book, title or tag list of 白い熊 is ever committed. "library.dir": the library, whose file names
-// are read. "samples.dir": books beside their conversions.
+// are read. "samples.dir": books beside their conversions. "pdfs.dir": PDFs as they were bought.
 tasks.withType<Test>().configureEach {
     val local = rootProject.file("local.properties")
     val properties = Properties().apply { if (local.exists()) local.reader(Charsets.UTF_8).use { load(it) } }
     properties.getProperty("library.dir")?.let { systemProperty("sehon.library.dir", it) }
     properties.getProperty("samples.dir")?.let { systemProperty("sehon.samples.dir", it) }
+    properties.getProperty("pdfs.dir")?.let { systemProperty("sehon.pdfs.dir", it) }
+    // Where the PDF tests leave what they wrote, for a look with other programs; set by hand.
+    System.getenv("SEHON_PDF_OUT")?.let { systemProperty("sehon.pdf.out", it) }
     testLogging { showStandardStreams = true }
 }
 

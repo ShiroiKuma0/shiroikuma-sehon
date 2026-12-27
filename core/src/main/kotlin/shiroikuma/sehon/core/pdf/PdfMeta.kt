@@ -7,16 +7,37 @@ import shiroikuma.sehon.core.meta.LanguageCodes
 import shiroikuma.sehon.core.meta.Markup
 
 /**
- * What a PDF says of itself, for filling in the form: its last block of XMP, and where that names
- * no title, the title and the author of its Info dictionary. The file is searched, not parsed —
- * the writer of the PDF path reads it properly.
+ * What a PDF says of itself, for filling in the form: the block of XMP its catalog names, and
+ * where that names no title, the title, the author and the keywords of its Info dictionary. A
+ * file whose table of objects cannot be read, or that is encrypted, is searched instead: its last
+ * block of XMP, and what looks like a title and an author near its end.
  */
 object PdfMeta {
     private const val CHUNK = 1 shl 20
     private const val PACKET = 1 shl 20
     private val OPEN = "<x:xmpmeta".toByteArray(Charsets.ISO_8859_1)
 
-    fun read(file: File): BookMeta? = runCatching {
+    fun read(file: File): BookMeta? = runCatching { PdfFile(file).use(::parsed) }.getOrNull() ?: searched(file)
+
+    /** What the file says where it is read properly; null for a file that is not. */
+    private fun parsed(source: PdfSource): BookMeta? {
+        val document = PdfDocument(source)
+        if (document.encryption() != null) return null
+        val xmp = document.xmp()?.let { parseXmp(it.decodeToString()) }
+        val info = document.info()?.second
+        fun text(key: String): String = (document.resolve(info?.get(key)) as? PdfString)?.let { PdfText.decode(it.bytes) }.orEmpty()
+        val title = text("Title")
+        val author = text("Author")
+        val keywords = text("Keywords").split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        val base = xmp ?: BookMeta()
+        return base.copy(
+            title = base.title.ifBlank { title },
+            authors = base.authors.ifEmpty { listOf(author).filter { it.isNotEmpty() } },
+            tags = base.tags.ifEmpty { keywords },
+        )
+    }
+
+    private fun searched(file: File): BookMeta? = runCatching {
         RandomAccessFile(file, "r").use { raf ->
             val xmp = lastPacket(raf)?.let(::parseXmp)
             if (xmp != null && xmp.title.isNotBlank()) return@use xmp

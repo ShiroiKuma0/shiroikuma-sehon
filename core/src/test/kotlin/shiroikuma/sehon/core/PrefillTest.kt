@@ -10,6 +10,7 @@ import shiroikuma.sehon.core.input.Fb2Meta
 import shiroikuma.sehon.core.meta.BookMeta
 import shiroikuma.sehon.core.meta.FileName
 import shiroikuma.sehon.core.meta.Markup
+import shiroikuma.sehon.core.meta.TitleForm
 import shiroikuma.sehon.core.meta.NameParser
 import shiroikuma.sehon.core.meta.Prefill
 import shiroikuma.sehon.core.meta.Vocabulary
@@ -139,5 +140,34 @@ class PrefillTest {
         assertEquals("535300308X", Markup.isbn("5-353-00308-X"))
         assertEquals("", Markup.isbn("1234567890"))
         assertTrue(BookKind.of("a.lit") == BookKind.LIT)
+    }
+
+    @Test fun theTitlesForm() {
+        // The article moves by the book's language, and only where the title has more than it.
+        assertEquals("Old lighthouse, the", TitleForm.articleLast("The old lighthouse", "eng"))
+        assertEquals("Old Lighthouse, a", TitleForm.articleLast("A Old Lighthouse", "en"))
+        assertEquals("Stiller Hafen, ein", TitleForm.articleLast("Ein stiller Hafen", "deu"))
+        assertEquals("A v noci", TitleForm.articleLast("A v noci", "ces"))
+        assertEquals("The", TitleForm.articleLast("The", "eng"))
+        assertEquals("Old lighthouse, the", TitleForm.articleLast("Old lighthouse, the", "eng"))
+        // Sentence case keeps what is written in capitals, names of the authors, and what the text capitalises.
+        assertEquals("The quiet harbour of AI and Ann", TitleForm.sentenceCase("The Quiet Harbour Of AI And Ann", "eng", emptySet(), listOf("Ann Example")))
+        assertEquals("Walks in Lisbon", TitleForm.sentenceCase("Walks In Lisbon", "eng", setOf("lisbon")))
+        // Where the text was not read, every word keeps its capitals.
+        assertEquals("The Quiet Harbour", TitleForm.sentenceCase("The Quiet Harbour", "eng", null))
+        assertEquals("Tichý Přístav", TitleForm.sentenceCase("Tichý Přístav", "ces", emptySet()))
+        val proposed = TitleForm.propose(BookMeta(title = "The Quiet Harbour", language = "eng"), sentence = true, article = true, capitalised = emptySet())
+        assertEquals("Quiet harbour, the", proposed.title)
+    }
+
+    @Test fun theArticleMovesWhenAFileIsOpened() {
+        // A name that is not of the library's form: the title is split, and its article moves.
+        val loose = Prefill.of(null, "The Quiet Harbour - Field Notes (Ann Example).pdf", BookKind.PDF, sentence = true, article = true)
+        assertEquals("The Quiet Harbour", Prefill.of(null, "The Quiet Harbour - Field Notes (Ann Example).pdf", BookKind.PDF).title)
+        // Without a language nothing is known of the article.
+        assertEquals("The Quiet Harbour", loose.title)
+        // A name of the library's form is never reshaped.
+        val named = Prefill.of(null, "The quiet harbour (Ann Example) -- [06][607][007] (2024) Essays.pdf", BookKind.PDF, sentence = true, article = true)
+        assertEquals("The quiet harbour", named.title)
     }
 }

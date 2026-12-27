@@ -68,7 +68,7 @@ object FileName {
     }
 
     /** By code point, not by UTF-16 unit: a character outside the basic plane sorts after every one inside it. */
-    private val CODE_POINTS = Comparator<String> { a, b ->
+    internal val CODE_POINTS = Comparator<String> { a, b ->
         val x = a.codePoints().iterator()
         val y = b.codePoints().iterator()
         while (x.hasNext() && y.hasNext()) {

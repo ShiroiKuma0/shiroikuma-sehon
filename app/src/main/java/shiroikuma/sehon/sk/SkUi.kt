@@ -138,6 +138,8 @@ enum class SkRole(val key: String, val group: SkGroup, val default: Int, @String
     LIBRARY_OVERSIZED("library_oversized", SkGroup.LIBRARY, Sk.RED, R.string.sk_role_library_oversized),
     MADE_DATE_ICON("made_date_icon", SkGroup.LIBRARY, Sk.CYAN, R.string.sk_role_made_date_icon),
     MADE_REPORT_ICON("made_report_icon", SkGroup.LIBRARY, Sk.VIOLET, R.string.sk_role_made_report_icon),
+    PLACE_EXPORT("place_export", SkGroup.LIBRARY, Sk.ORANGE, R.string.sk_role_place_export),
+    PLACE_LIBRARY("place_library", SkGroup.LIBRARY, Sk.HEAVY_BLUE, R.string.sk_role_place_library),
 
     // Filters: the head of a list that is narrowed
     FILTER_ON("filter_on", SkGroup.FILTERS, Sk.YELLOW, R.string.sk_role_filter_on),

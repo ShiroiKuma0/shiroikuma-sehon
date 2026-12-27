@@ -5,8 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,9 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import shiroikuma.sehon.Incoming
 import shiroikuma.sehon.R
 import shiroikuma.sehon.core.input.BookKind
@@ -69,6 +74,7 @@ import shiroikuma.sehon.sk.SkMenuItem
 import shiroikuma.sehon.sk.SkPill
 import shiroikuma.sehon.sk.SkRole
 import shiroikuma.sehon.sk.SkSize
+import shiroikuma.sehon.sk.SkToast
 import shiroikuma.sehon.sk.SkUi
 import shiroikuma.sehon.sk.labelSp
 import shiroikuma.sehon.sk.noteSp
@@ -77,6 +83,8 @@ import shiroikuma.sehon.sk.skFold
 import shiroikuma.sehon.sk.skIconFrame
 import shiroikuma.sehon.store.MadeBook
 import shiroikuma.sehon.store.MadeBooks
+import shiroikuma.sehon.store.Output
+import shiroikuma.sehon.store.Place
 import shiroikuma.sehon.store.SetText
 import shiroikuma.sehon.store.Settings
 
@@ -118,7 +126,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
             Incoming.reading?.let { name ->
                 Text(stringResource(R.string.home_reading, name), color = SkUi.color(SkRole.TEXT_BODY), fontSize = noteSp(), modifier = Modifier.padding(top = 8.dp))
             }
-            if (Settings.directory(context, SetText.OUTPUT_DIR) == null) {
+            if (Place.entries.all { it.tree(context) == null }) {
                 Text(stringResource(R.string.home_no_output), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(top = 8.dp))
             }
             // The two pages behind the menu, in plain sight as well: the page has the room.
@@ -179,10 +187,23 @@ private fun MadeList() {
 
 private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT)
 
-/** A book made: its icon in the colour of its kind, the title, the authors, the name it was saved under, and what it came from, when, and what was changed. */
+/**
+ * A book made: its icon in the colour of its kind, the title, the authors, the name it was saved
+ * under, then when it was made, from what, and into which directory. A tap opens the book again
+ * for editing — where it still lies there; it may have been moved or deleted since.
+ */
 @Composable
 private fun MadeRow(book: MadeBook) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val place = Place.of(book.place)
+    val gone = stringResource(R.string.made_gone, place?.let { placeName(it) } ?: stringResource(R.string.place_either))
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { Output.find(context.applicationContext, book) }
+            if (found == null) SkToast.show(gone, long = true) else Incoming.take(context, found.second, origin = found.first)
+        }
+    }.padding(vertical = 6.dp)) {
         RowIcon(if (book.pdf) Icons.Rounded.PictureAsPdf else Icons.AutoMirrored.Rounded.MenuBook, SkUi.color(if (book.pdf) SkRole.KIND_PDF else SkRole.KIND_EPUB))
         Column(Modifier.weight(1f)) {
             Text(book.title.ifBlank { book.name }, color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = labelSp(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -190,7 +211,13 @@ private fun MadeRow(book: MadeBook) {
             Text(book.name, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Event, null, tint = SkUi.color(SkRole.MADE_DATE_ICON), modifier = Modifier.size(14.dp))
-                Text(" " + STAMP.format(Date(book.at)) + "  ·  " + book.source, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1)
+                Text(" " + STAMP.format(Date(book.at)) + "  ·  " + (book.source.takeIf { it.length <= 10 } ?: stringResource(if (book.pdf) R.string.kind_pdf else R.string.kind_epub)), color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1)
+                // Where it was saved: the directory's icon in its colour, and its name.
+                if (place != null) {
+                    Text("  ·  ", color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp())
+                    Icon(placeIcon(place), null, tint = SkUi.color(placeRole(place)), modifier = Modifier.size(14.dp))
+                    Text(" " + placeName(place), color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = noteSp(), fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
             if (book.report.isNotBlank()) Row {
                 Icon(Icons.Rounded.Summarize, null, tint = SkUi.color(SkRole.MADE_REPORT_ICON), modifier = Modifier.padding(top = 2.dp).size(14.dp))
@@ -201,7 +228,7 @@ private fun MadeRow(book: MadeBook) {
 }
 
 /**
- * The library: the books of the output directory that need a repair, narrowed by words and by
+ * The library: the books of the library directory that need a repair, narrowed by words and by
  * their state — in order, or holding an oversized file. The list itself comes with the repair.
  */
 @Composable

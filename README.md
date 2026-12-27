@@ -27,12 +27,20 @@ Jetpack Compose. Everything it does to a book happens on the phone.
 - **The source file is never modified or deleted.**
 - **Books protected by DRM are refused, with an explanation.** Nothing is circumvented.
 
-## What the first build does
+## What works now
 
-`0.0.0+000` is the skeleton. A book is opened — from the app, by sharing it, or by opening it
-with the app — and its form is filled in, with the file name following the fields. Saving,
-converting, the cover and the lookup come with the next builds; “`CHANGELOG-shiroikuma.md`” says
-what each build brings.
+**PDFs are saved** (since `0.0.0+004`). A book is opened — from the app, by sharing it, or by
+opening it with the app — and its form is filled in from the file and its name. “Save to Library” and
+“Save to Export” copy the PDF into the directory named and append its new metadata to it: the Info dictionary and a
+block of XMP in the vocabulary Calibre uses. The pages are not rewritten; the saved file starts
+with the bytes of the original. A PDF that carries restrictions of its maker — no printing, no copying, no changes — but opens
+without a password is written to like any other (since `0.0.0+006`): what is added is encrypted
+with the file’s own key, and the encryption and the restrictions stay as they are. A PDF that
+needs a password, one locked by DRM and one whose table of objects cannot be read are refused
+with the reason.
+
+Converting the other kinds, the cover and the lookup come with the next builds;
+“`CHANGELOG-shiroikuma.md`” says what each build brings.
 
 - **Home** — “Open a book”, and the lists “Books made” and “Library” under the house tab bar.
 - **Settings** — the output and backup directories, the file name with its language table, the

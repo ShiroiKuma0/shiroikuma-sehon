@@ -1,5 +1,70 @@
 # 白い熊 製本 — changelog
 
+## 0.0.0+006 — 2026-12-27
+
+### 白い熊 製本
+
+- **Restricted PDFs are written to.** A PDF whose maker forbade printing, copying or changes,
+  but which opens without a password, was refused until now. Its text strings are encrypted,
+  so the title, the authors, the tags and the block of XMP are now encrypted with the file’s
+  own key before they are appended — RC4 with 40 to 128 bits, AES with 128 and with 256 bits.
+  The form is also filled in from such a file’s own metadata.
+- **Nothing is removed from such a file**: it keeps its encryption and its restrictions exactly
+  as they were.
+- **A PDF that needs a password is still refused**, and the text of the refusal now says so.
+
+## 0.0.0+005 — 2026-12-27
+
+### 白い熊 製本
+
+- **Two directories to save into.** The settings have a “Library directory” — the one the
+  reader reads from — and an “Export directory”, any directory of your choice. The directory
+  set before is now the Export directory. The section is called “Directories”.
+- **Two save pills in the book form**: “Save to Export” and “Save to Library”, each working
+  once its directory is set; held while it is not, a pill says so. The form warns of a book of
+  the same title and authors in either directory.
+- **“Books made” says where a book went**: the directory’s icon and name stand in each line.
+- **A tap on a line of “Books made” opens the book again for editing**, from where it was
+  saved. If it has been moved or deleted since, the app says so.
+- **Editing a book in place.** Saved back under the same name, the file is replaced after a
+  question. Saved back under a new name, the app asks whether the old file is removed or both
+  are kept — and says, for the library, that the reader takes a new name for a new book.
+- A line of “Books made” names the kind of the source (“PDF”), no longer the source’s file name.
+
+## 0.0.0+004 — 2026-12-27
+
+### 白い熊 製本
+
+- **PDFs are saved** — stage 7.2 of the plan. “Save” copies the PDF into the output directory
+  under a temporary name, appends the new metadata to it, and gives it its name when it is
+  complete. The pages are not rewritten: the saved file starts with the bytes of the original,
+  and the source is only read.
+- **What is written.** The Info dictionary gets the title, the authors joined with “&”, the tags
+  as keywords, and the date of the change; what the file’s maker wrote there stays. The block of
+  XMP gets title, authors, tags, publisher, date, language, description, the ISBN, the series
+  and the sort forms, in the vocabulary Calibre uses; what the old block holds beyond that — the
+  maker, a PDF/A mark — is kept. The title written is the one of the file name, subtitle
+  included.
+- **Every way a PDF lists its objects is read**: a classic table, a table that is a stream,
+  both at once, a file laid out for the web, objects packed into object streams, bytes before
+  the header. The update is written in the style of the file’s newest table, and is read back
+  by the app before a byte reaches the output directory.
+- **Refused, with the reason, and nothing saved**: an encrypted PDF (writing to those comes
+  later), a PDF locked to a reader program or an account, and a PDF whose table of objects
+  cannot be read.
+- **A book that is there already.** The form says so under the name when the output directory
+  holds a book of the same title and authors. A file of exactly the same name is replaced only
+  after a question.
+- **After the save** the book stands in “Books made”, and a dialog offers to bring 白い熊 書籍閲覧
+  to the front.
+- **The article moves to the end of the title** for English and German books — “The quiet
+  harbour” becomes “Quiet harbour, the” — when a book is opened, and when its language is chosen
+  in the form. A name already in the library’s form is left alone. The switch is “Article to
+  the end” in the settings.
+- The form reads a PDF’s title, authors and keywords through its table of objects, so also
+  where they are packed away or written in hexadecimal.
+- The “Cover” pill is not shown for a PDF, which has no cover of its own to set.
+
 ## 0.0.0+003 — 2026-12-27
 
 ### 白い熊 製本

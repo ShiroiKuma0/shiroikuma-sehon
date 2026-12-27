@@ -76,9 +76,11 @@ stages are in.
   with their counts and is tracked. It is written on the PC by `./gradlew :core:updateTags` from
   the names under `library.dir` (`local.properties`) — run by hand when the library has new tags,
   never by a build. The form offers them (`store/Library.kt`), together with the tags and authors
-  of the books the app itself has made. The output directory is not the library and is never
-  scanned (白い熊, 2026-12-27). Tests against the real library and the sample books read
-  `library.dir` and `samples.dir` and print counts only.
+  of the books the app itself has made. There are two directories to save into
+  (白い熊, 2026-12-27): the Library directory, which the reader reads from, and the Export
+  directory. The form lists the names in both when it opens, to warn of a book that is there
+  already; no book of the library is opened for that. Tests against the real library and the sample books read
+  `library.dir`, `samples.dir` and `pdfs.dir` (PDFs as they were bought) and print counts only.
 - **The converter strips; it never writes yellow and never uses `!important`.** The reader
   supplies the colours and the page margins.
 - **The source file is never modified or deleted.** A book is written under a temporary name

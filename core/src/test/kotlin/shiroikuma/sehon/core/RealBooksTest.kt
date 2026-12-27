@@ -5,10 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import shiroikuma.sehon.core.input.BookKind
+import shiroikuma.sehon.core.meta.BookMeta
 import shiroikuma.sehon.core.meta.FileName
 import shiroikuma.sehon.core.meta.NameParser
 import shiroikuma.sehon.core.meta.Prefill
 import shiroikuma.sehon.core.meta.Vocabulary
+import shiroikuma.sehon.core.pdf.PdfFile
+import shiroikuma.sehon.core.pdf.PdfProblem
+import shiroikuma.sehon.core.pdf.PdfTrouble
+import shiroikuma.sehon.core.pdf.PdfWriter
 
 /**
  * Against real books, where "local.properties" names them; skipped otherwise. Nothing of a book
@@ -46,5 +51,53 @@ class RealBooksTest {
         println("samples: ${books.size} books; with a title $titles, with authors $authors, with a language $languages")
         assertTrue(titles == books.size)
         assertTrue(authors >= books.size - 1)
+    }
+
+    /**
+     * Every PDF of the library, and of the directory "pdfs.dir" names (PDFs as they were bought,
+     * before any program rewrote them), gets its update — which the writer reads back itself — without a
+     * byte being written anywhere: how many are written, how many refused, and why. With
+     * "sehon.pdf.out" set, some of the smaller ones are written out whole, numbered, with the
+     * path of their original beside them, for a look with other programs.
+     */
+    @Test fun theLibrarysPdfs() {
+        val files = listOfNotNull(directory("sehon.library.dir"), directory("sehon.pdfs.dir"))
+            .flatMap { it.walkTopDown().maxDepth(4).filter { f -> f.isFile && f.length() > 0 && f.name.endsWith(".pdf", ignoreCase = true) }.sortedBy { f -> f.path }.toList() }
+        assumeTrue(files.isNotEmpty())
+        val meta = BookMeta(title = "Tichý přístav, the", subtitle = "polní zápisky 静かな港", authors = listOf("Ann Example"), tags = listOf("history", "čeština"), language = "ces", year = 2024, isbn = "9788000000008")
+        val now = java.time.ZonedDateTime.parse("2026-12-27T15:30:00+01:00")
+        val out = System.getProperty("sehon.pdf.out")?.let(::File)?.also { it.mkdirs() }
+        val counts = java.util.TreeMap<String, Int>()
+        val reasons = java.util.TreeMap<String, Int>()
+        val kinds = HashMap<String, Int>()
+        var copies = 0
+        val started = System.currentTimeMillis()
+        files.forEach { file ->
+            val outcome = try {
+                PdfFile(file).use { source ->
+                    val update = PdfWriter.update(source, meta, now)
+                    val kind = update.notes.joinToString(" ").let { n -> (if ("xref=stream" in n) "stream" else "table") + (if ("catalog=true" in n) "+catalog" else "") + (if ("info=true" in n) "+info" else "") + (Regex("strings=(\\w+)").find(n)?.let { "+" + it.groupValues[1].lowercase() } ?: "") }
+                    counts.merge("written $kind", 1, Int::plus)
+                    // A few of every kind are written out whole — and every restricted one, whatever its size.
+                    val restricted = "restricted=true" in update.notes.last()
+                    if (out != null && (restricted || (file.length() < 12_000_000 && kinds.merge(kind, 1, Int::plus)!! <= 8))) {
+                        copies++
+                        File(out, "real-$copies.pdf").outputStream().use { o -> file.inputStream().use { it.copyTo(o) }; o.write(update.tail) }
+                        File(out, "real-$copies.txt").writeText(file.path)
+                    }
+                    "written"
+                }
+            } catch (e: PdfProblem) {
+                if (e.trouble == PdfTrouble.DAMAGED) reasons.merge(e.message.orEmpty().replace(Regex("\\d+"), "N").take(60), 1, Int::plus)
+                e.trouble.name.lowercase()
+            } catch (e: Throwable) {
+                reasons.merge("crash: " + e.javaClass.simpleName, 1, Int::plus)
+                "crashed"
+            }
+            counts.merge(outcome, 1, Int::plus)
+        }
+        println("PDFs: ${files.size} in ${(System.currentTimeMillis() - started) / 1000} s; $counts")
+        println("PDFs refused as damaged, by reason: $reasons")
+        assertTrue((counts["crashed"] ?: 0) == 0)
     }
 }

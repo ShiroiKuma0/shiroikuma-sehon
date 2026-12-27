@@ -18,14 +18,17 @@ import shiroikuma.sehon.core.meta.Prefill
 import shiroikuma.sehon.diag.Diag
 import shiroikuma.sehon.diag.DiagKind
 import shiroikuma.sehon.store.Library
+import shiroikuma.sehon.store.Place
+import shiroikuma.sehon.store.SetFlag
 import shiroikuma.sehon.store.Settings
 
 /**
  * A file handed to the app: where it is, what it is called, how large it is, and what kind of
  * book it is — null for none the app takes. [file] is the app's own copy of it, which the form
- * and the conversion read; [meta] is what the file and its name say about the book.
+ * and the conversion read; [meta] is what the file and its name say about the book. [origin] is
+ * the directory a book the app made was opened from again, for editing; null for any other file.
  */
-class Opened(val uri: Uri, val name: String, val bytes: Long, val type: String?, val kind: BookKind?, val file: File? = null, val meta: BookMeta = BookMeta())
+class Opened(val uri: Uri, val name: String, val bytes: Long, val type: String?, val kind: BookKind?, val file: File? = null, val meta: BookMeta = BookMeta(), val origin: Place? = null)
 
 /**
  * What was opened last — through the app's own picker, shared to it, or opened with it — and waits
@@ -59,8 +62,8 @@ object Incoming {
         return true
     }
 
-    /** Takes [uri]: reads its name and size, and tells its kind by the name first. */
-    fun take(context: Context, uri: Uri, type: String? = null) {
+    /** Takes [uri]: reads its name and size, and tells its kind by the name first. [origin]: see [Opened.origin]. */
+    fun take(context: Context, uri: Uri, type: String? = null, origin: Place? = null) {
         var name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
         var bytes = -1L
         runCatching {
@@ -80,6 +83,8 @@ object Incoming {
         val mine = ++turn
         val table = Settings.languages
         val known = Library.vocabulary.tags.keys.toSet()
+        val sentence = Settings.on(SetFlag.SENTENCE_CASE)
+        val article = Settings.on(SetFlag.ARTICLE_LAST)
         reading = name
         thread(name = "sehon-open", isDaemon = true) {
             val copy = runCatching {
@@ -88,11 +93,11 @@ object Incoming {
                 app.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
                 target
             }.getOrNull()
-            val meta = runCatching { Prefill.of(copy, name, kind, table, known) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
+            val meta = runCatching { Prefill.of(copy, name, kind, table, known, sentence, article) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
             main.post {
                 if (mine != turn) return@post
                 reading = null
-                book = Opened(uri, name, copy?.length() ?: bytes, mime, kind, copy, meta)
+                book = Opened(uri, name, copy?.length() ?: bytes, mime, kind, copy, meta, origin)
             }
         }
     }

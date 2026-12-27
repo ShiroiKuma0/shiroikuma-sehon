@@ -4,6 +4,11 @@
     <!-- The notice that stays while a diagnostic recording is on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The reader the books are made for: after a save the app offers to bring it to the front, and must be able to see that it is installed. -->
+    <queries>
+        <package android:name="shiroikuma.shosekietsuran" />
+    </queries>
+
     <application
         android:name=".SehonApp"
         android:allowBackup="false"

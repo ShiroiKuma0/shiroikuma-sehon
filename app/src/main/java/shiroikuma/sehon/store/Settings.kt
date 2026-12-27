@@ -35,8 +35,13 @@ enum class SetNumber(val key: String, val default: Int, val min: Int, val max: I
 
 /** A setting that is a text. */
 enum class SetText(val key: String, val default: String) {
-    /** Where the books are saved: the tree address the system's directory picker gave. */
-    OUTPUT_DIR("output_dir", ""),
+    /**
+     * The export directory: any directory books are saved into, as the tree address the system's
+     * directory picker gave. Its key is the one the single output directory had before there were two.
+     */
+    EXPORT_DIR("output_dir", ""),
+    /** The library directory: the one the reader reads its books from. */
+    LIBRARY_DIR("library_dir", ""),
     /** Where the original of a repaired book is moved to; outside the library. */
     BACKUP_DIR("backup_dir", ""),
     /** What stands before the language's number in a file name. */
