@@ -21,8 +21,8 @@ stages are in.
 ## Repository
 
 - Own project: branch `main` only, no upstream, no mirror branch, tracking `none`.
-- `origin` will be `ShiroiKuma0/shiroikuma-sehon` on GitHub (public), **made at the first “/c” or
-  “/p”** (白い熊, 2026-12-27) — until then the repository is local.
+- `origin` is `ShiroiKuma0/shiroikuma-sehon` on GitHub, public, made at the first “/c”
+  (2026-12-27). Default branch `main`.
 - Commit and release are the global skills “c” and “p”, with the sheet
   `~/.claude/skills/up/repos/shiroikuma-sehon.md`; “up” has nothing to do here. No local skills.
 - Never commit to be pushed, and never push, unless 白い熊 says so.
