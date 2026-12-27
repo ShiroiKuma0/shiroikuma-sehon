@@ -1,0 +1,99 @@
+package shiroikuma.sehon
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.IntentCompat
+import java.io.File
+import kotlin.concurrent.thread
+import shiroikuma.sehon.core.input.BookKind
+import shiroikuma.sehon.core.meta.BookMeta
+import shiroikuma.sehon.core.meta.Prefill
+import shiroikuma.sehon.diag.Diag
+import shiroikuma.sehon.diag.DiagKind
+import shiroikuma.sehon.store.Library
+import shiroikuma.sehon.store.Settings
+
+/**
+ * A file handed to the app: where it is, what it is called, how large it is, and what kind of
+ * book it is — null for none the app takes. [file] is the app's own copy of it, which the form
+ * and the conversion read; [meta] is what the file and its name say about the book.
+ */
+class Opened(val uri: Uri, val name: String, val bytes: Long, val type: String?, val kind: BookKind?, val file: File? = null, val meta: BookMeta = BookMeta())
+
+/**
+ * What was opened last — through the app's own picker, shared to it, or opened with it — and waits
+ * for its form. The source is only ever read.
+ */
+object Incoming {
+    var book by mutableStateOf<Opened?>(null)
+        private set
+
+    /** The name of a book that is being read in, until its form opens. */
+    var reading by mutableStateOf<String?>(null)
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private var turn = 0
+
+    /** A file that is no book the app takes: the home screen says so once. */
+    var refused by mutableStateOf<Opened?>(null)
+
+    fun clear() { book = null; turn++; reading = null }
+
+    /** Takes the file an intent brings — shared (SEND) or opened with the app (VIEW). True when there was one. */
+    fun take(context: Context, intent: Intent?): Boolean {
+        intent ?: return false
+        val uri = when (intent.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        } ?: return false
+        take(context, uri, intent.type)
+        return true
+    }
+
+    /** Takes [uri]: reads its name and size, and tells its kind by the name first. */
+    fun take(context: Context, uri: Uri, type: String? = null) {
+        var name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+        var bytes = -1L
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let { name = c.getString(it) }
+                    c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { bytes = c.getLong(it) }
+                }
+            }
+        }
+        val mime = type?.takeIf { it.isNotBlank() && it != "*/*" } ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val kind = BookKind.of(name, mime)
+        Diag.note(context, if (kind == BookKind.PDF) DiagKind.PDF else DiagKind.CONVERSION, "opened kind=${kind?.label ?: "none"} type=$mime bytes=$bytes")
+        if (kind == null) { refused = Opened(uri, name, bytes, mime, null); return }
+        // The book is copied into the app's own cache and read there: what it says of itself fills the form.
+        val app = context.applicationContext
+        val mine = ++turn
+        val table = Settings.languages
+        val known = Library.vocabulary.tags.keys.toSet()
+        reading = name
+        thread(name = "sehon-open", isDaemon = true) {
+            val copy = runCatching {
+                val dir = File(app.cacheDir, "incoming").apply { deleteRecursively(); mkdirs() }
+                val target = File(dir, "book." + (name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(8).ifEmpty { "bin" }))
+                app.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
+                target
+            }.getOrNull()
+            val meta = runCatching { Prefill.of(copy, name, kind, table, known) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
+            main.post {
+                if (mine != turn) return@post
+                reading = null
+                book = Opened(uri, name, copy?.length() ?: bytes, mime, kind, copy, meta)
+            }
+        }
+    }
+}

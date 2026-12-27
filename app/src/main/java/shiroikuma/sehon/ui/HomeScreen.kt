@@ -1,0 +1,229 @@
+package shiroikuma.sehon.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import shiroikuma.sehon.Incoming
+import shiroikuma.sehon.R
+import shiroikuma.sehon.core.input.BookKind
+import shiroikuma.sehon.sk.FilterShareBar
+import shiroikuma.sehon.sk.FilterState
+import shiroikuma.sehon.sk.RowIcon
+import shiroikuma.sehon.sk.SK_EDGE
+import shiroikuma.sehon.sk.SkDialog
+import shiroikuma.sehon.sk.SkDivider
+import shiroikuma.sehon.sk.SkMenu
+import shiroikuma.sehon.sk.SkMenuItem
+import shiroikuma.sehon.sk.SkPill
+import shiroikuma.sehon.sk.SkRole
+import shiroikuma.sehon.sk.SkSize
+import shiroikuma.sehon.sk.SkUi
+import shiroikuma.sehon.sk.labelSp
+import shiroikuma.sehon.sk.noteSp
+import shiroikuma.sehon.sk.rowIconGutter
+import shiroikuma.sehon.sk.skFold
+import shiroikuma.sehon.sk.skIconFrame
+import shiroikuma.sehon.store.MadeBook
+import shiroikuma.sehon.store.MadeBooks
+import shiroikuma.sehon.store.SetText
+import shiroikuma.sehon.store.Settings
+
+/** The kinds of file the app takes, as the home screen and the refusal name them. */
+internal fun kindsLine(): String = BookKind.entries.joinToString(", ") { it.label }
+
+/**
+ * Home: the title with the ⋮ menu, the main pill "Open a book", and under the house tab bar the
+ * two lists — the books the app has made, and the library.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
+    val context = LocalContext.current
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var menu by remember { mutableStateOf(false) }
+    // The app's own picker: any file, because a file manager knows an ebook by many types or by none.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) Incoming.take(context, uri) }
+
+    Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
+        Row(Modifier.fillMaxWidth().background(SkUi.color(SkRole.BAR_TOP_GROUND)).padding(start = SK_EDGE, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.app_name), color = SkUi.color(SkRole.BAR_TOP_TITLE), fontSize = (SkUi.size(SkSize.HEADING_SIZE) + 2).sp,
+                fontWeight = FontWeight(SkUi.size(SkSize.HEADING_WEIGHT)), maxLines = 1, modifier = Modifier.weight(1f))
+            Box {
+                // A tap opens the menu; held, the button leads straight to the UI page.
+                Icon(Icons.Rounded.MoreVert, stringResource(R.string.home_menu), tint = SkUi.color(SkRole.ICON_BUTTON),
+                    modifier = Modifier.skIconFrame().clip(CircleShape).combinedClickable(onLongClick = onOpenUi) { menu = true }.padding(10.dp).size(24.dp))
+                SkMenu(menu, { menu = false }) {
+                    SkMenuItem(stringResource(R.string.home_settings), { menu = false; onOpenSettings() }, icon = Icons.Rounded.Settings, tint = SkRole.HOME_SETTINGS_ICON, opens = true)
+                    SkMenuItem(stringResource(R.string.sk_ui_title), { menu = false; onOpenUi() }, icon = Icons.Rounded.Palette, tint = SkRole.HOME_UI_ICON, opens = true)
+                }
+            }
+        }
+        Column(Modifier.padding(start = SK_EDGE, end = SK_EDGE, top = 6.dp, bottom = 10.dp)) {
+            SkPill(stringResource(R.string.home_open), main = true, opens = true, icon = Icons.Rounded.FileOpen, iconTint = SkUi.color(SkRole.HOME_OPEN_ICON)) {
+                runCatching { picker.launch(arrayOf("*/*")) }
+            }
+            Text(stringResource(R.string.home_open_note, kindsLine()), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(start = 16.dp + rowIconGutter(), top = 3.dp))
+            Incoming.reading?.let { name ->
+                Text(stringResource(R.string.home_reading, name), color = SkUi.color(SkRole.TEXT_BODY), fontSize = noteSp(), modifier = Modifier.padding(top = 8.dp))
+            }
+            if (Settings.directory(context, SetText.OUTPUT_DIR) == null) {
+                Text(stringResource(R.string.home_no_output), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(top = 8.dp))
+            }
+            // The two pages behind the menu, in plain sight as well: the page has the room.
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkPill(stringResource(R.string.home_settings), opens = true, icon = Icons.Rounded.Settings, iconTint = SkUi.color(SkRole.HOME_SETTINGS_ICON), onClick = onOpenSettings)
+                SkPill(stringResource(R.string.sk_ui_title), opens = true, icon = Icons.Rounded.Palette, iconTint = SkUi.color(SkRole.HOME_UI_ICON), onClick = onOpenUi)
+            }
+        }
+        HouseTabBar(
+            listOf(
+                HouseTab(stringResource(R.string.tab_made), Icons.Rounded.AutoStories, SkRole.TAB_ICON_MADE, MadeBooks.all.size.takeIf { it > 0 }),
+                HouseTab(stringResource(R.string.tab_library), Icons.AutoMirrored.Rounded.LibraryBooks, SkRole.TAB_ICON_LIBRARY),
+            ),
+            tab,
+        ) { tab = it }
+        if (tab == 0) MadeList() else LibraryList()
+    }
+
+    Incoming.refused?.let { file ->
+        SkDialog(
+            onDismiss = { Incoming.refused = null }, title = stringResource(R.string.refused_title), icon = Icons.Rounded.Warning, warns = true,
+            buttons = { SkPill(stringResource(R.string.sk_ok), main = true) { Incoming.refused = null } },
+        ) {
+            Text(file.name, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.refused_text, kindsLine()))
+        }
+    }
+}
+
+/** The books the app has made, newest first: narrowed by words, and by what was made — a PDF or an EPUB. */
+@Composable
+private fun MadeList() {
+    val all = MadeBooks.all
+    var query by rememberSaveable { mutableStateOf("") }
+    var state by rememberSaveable { mutableStateOf<String?>(null) }
+    val words = remember(query) { skFold(query).split(' ').filter { it.isNotBlank() } }
+    val worded = remember(all, words) { all.filter { b -> val text = skFold(b.title + " " + b.authors + " " + b.name + " " + b.source); words.all { it in text } } }
+    val found = worded.filter { state == null || (state == "pdf") == it.pdf }
+    Column(Modifier.fillMaxSize().padding(horizontal = SK_EDGE)) {
+        Spacer(Modifier.height(8.dp))
+        ListSearchField(query, { query = it }, found.size, all.size, stringResource(R.string.made_search))
+        // The share bar counts what the words leave: a tap on a part shows that part alone.
+        FilterShareBar(
+            listOf(
+                FilterState("pdf", stringResource(R.string.kind_pdf), SkUi.color(SkRole.KIND_PDF), Icons.Rounded.PictureAsPdf, worded.count { it.pdf }),
+                FilterState("epub", stringResource(R.string.kind_epub), SkUi.color(SkRole.KIND_EPUB), Icons.AutoMirrored.Rounded.MenuBook, worded.count { !it.pdf }),
+            ),
+            state, { state = it }, Modifier.padding(top = 4.dp),
+        )
+        if (all.isEmpty()) ListNote(stringResource(R.string.made_none))
+        else if (found.isEmpty()) ListNote(stringResource(R.string.list_nothing_found))
+        else LazyColumn(Modifier.fillMaxSize()) {
+            items(found, key = { it.at.toString() + it.name }) { book -> MadeRow(book); SkDivider() }
+        }
+    }
+}
+
+private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT)
+
+/** A book made: its icon in the colour of its kind, the title, the authors, the name it was saved under, and what it came from, when, and what was changed. */
+@Composable
+private fun MadeRow(book: MadeBook) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        RowIcon(if (book.pdf) Icons.Rounded.PictureAsPdf else Icons.AutoMirrored.Rounded.MenuBook, SkUi.color(if (book.pdf) SkRole.KIND_PDF else SkRole.KIND_EPUB))
+        Column(Modifier.weight(1f)) {
+            Text(book.title.ifBlank { book.name }, color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = labelSp(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (book.authors.isNotBlank()) Text(book.authors, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(book.name, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Event, null, tint = SkUi.color(SkRole.MADE_DATE_ICON), modifier = Modifier.size(14.dp))
+                Text(" " + STAMP.format(Date(book.at)) + "  ·  " + book.source, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1)
+            }
+            if (book.report.isNotBlank()) Row {
+                Icon(Icons.Rounded.Summarize, null, tint = SkUi.color(SkRole.MADE_REPORT_ICON), modifier = Modifier.padding(top = 2.dp).size(14.dp))
+                Text(" " + book.report, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp())
+            }
+        }
+    }
+}
+
+/**
+ * The library: the books of the output directory that need a repair, narrowed by words and by
+ * their state — in order, or holding an oversized file. The list itself comes with the repair.
+ */
+@Composable
+private fun LibraryList() {
+    var query by rememberSaveable { mutableStateOf("") }
+    var state by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().padding(horizontal = SK_EDGE)) {
+        Spacer(Modifier.height(8.dp))
+        ListSearchField(query, { query = it }, 0, 0, stringResource(R.string.library_search))
+        FilterShareBar(
+            listOf(
+                FilterState("ok", stringResource(R.string.library_in_order), SkUi.color(SkRole.LIBRARY_IN_ORDER), Icons.Rounded.CheckCircle, 0),
+                FilterState("big", stringResource(R.string.library_oversized), SkUi.color(SkRole.LIBRARY_OVERSIZED), Icons.Rounded.Warning, 0),
+            ),
+            state, { state = it }, Modifier.padding(top = 4.dp),
+        )
+        ListNote(stringResource(R.string.library_later))
+    }
+}
+
+/** A word in place of a list that has nothing to show. */
+@Composable
+private fun ListNote(text: String) {
+    Text(text, color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(top = 14.dp))
+}

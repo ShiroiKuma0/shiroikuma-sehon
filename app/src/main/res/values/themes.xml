@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The one colour the platform draws before any code runs: the window's ground of a starting
+         activity. The activity overwrites it from the role in onCreate. -->
+    <style name="Theme.Sehon" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

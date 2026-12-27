@@ -4,7 +4,7 @@
 
 An own Android app, not a fork: what desktop Calibre did for 白い熊’s bought ebooks, done on the
 phone. A PDF gets its metadata edited and is saved under the templated name. Any other ebook
-(EPUB, FB2/FB2.ZIP, MOBI/AZW3, DOCX/RTF/TXT/HTML) gets its metadata edited, is converted to a
+(EPUB, FB2/FB2.ZIP, MOBI/AZW3, LIT, DOCX/RTF/TXT/HTML) gets its metadata edited, is converted to a
 normalised EPUB, and is saved under the templated name — ready for 白い熊 書籍閲覧.
 
 - Label `白い熊 製本`, UI page `白い熊 製本 UI`, app ID and namespace `shiroikuma.sehon`.
@@ -70,7 +70,15 @@ stages are in.
   change; the key sets (plurals and arrays included) are compared before a build is called done.
 - **No file the app writes on the phone ends in “.log”** — diagnostics, work files, reports.
 - **“Directory”, never “folder”**, in every language, in code and in strings.
-- **No book, title or tag list of 白い熊 in the repository** — fixtures are synthetic.
+- **No book, title or author of 白い熊’s library in the repository** — fixtures are synthetic.
+  **The tags are the exception** (白い熊, 2026-12-27: “We can output the tags in a public
+  repository - this isn't secret info.”): `app/src/main/assets/tags.txt` holds the library’s tags
+  with their counts and is tracked. It is written on the PC by `./gradlew :core:updateTags` from
+  the names under `library.dir` (`local.properties`) — run by hand when the library has new tags,
+  never by a build. The form offers them (`store/Library.kt`), together with the tags and authors
+  of the books the app itself has made. The output directory is not the library and is never
+  scanned (白い熊, 2026-12-27). Tests against the real library and the sample books read
+  `library.dir` and `samples.dir` and print counts only.
 - **The converter strips; it never writes yellow and never uses `!important`.** The reader
   supplies the colours and the page margins.
 - **The source file is never modified or deleted.** A book is written under a temporary name
@@ -79,7 +87,9 @@ stages are in.
 - **The lookup is the only thing that uses the network**, and only on a tap. No key, no account,
   no contact details in the User-Agent. Whatever permission a library adds beyond `INTERNET`,
   `POST_NOTIFICATIONS` and the batch’s foreground service is removed in the manifest; check with
-  `aapt2 dump permissions` after every change of dependencies.
+  `aapt2 dump permissions` after every change of dependencies. AndroidX Core’s own
+  `shiroikuma.sehon.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is no such permission: the app
+  declares it for itself, at signature level, and it grants nothing.
 - **DRM is detected and refused with an explanation; nothing is circumvented.**
 - Nothing is copied from 白い熊 書籍閲覧 (AGPL). Parts taken from 白い熊 読書 (GPL-3.0, libmobi
   LGPL-3+) keep their licence headers and are listed in `licenses/NOTICE.txt`.
