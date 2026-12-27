@@ -1,0 +1,12 @@
+白い熊 製本 — third-party parts
+
+The app itself is GPL-3.0-or-later (see LICENSE; the text is also GPL-3.0.txt beside this file).
+
+It is built with these libraries, each under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0):
+
+- AndroidX Core, Activity, Lifecycle
+- Jetpack Compose (UI, Foundation, Material 3, Material Icons Extended)
+- Kotlin standard library and kotlinx.coroutines
+
+Every part taken from another project is listed here, with its licence, when it comes in.
