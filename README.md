@@ -4,9 +4,9 @@
 
 # 白い熊 製本
 
-**A bookbinder for bought ebooks, on the phone, in black and yellow: the metadata set, the file named by a template, and every book that is not a PDF made into one clean EPUB.**
+**A bookbinder for bought ebooks, on the phone, in black and yellow: the metadata set, the file named by a template, and every book that is not a PDF or a DjVu made into one clean EPUB.**
 
-**📥 Latest release: [`0.0.0+015`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
+**📥 Latest release: [`0.4.1+000`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
 
 </div>
 
@@ -18,8 +18,8 @@ Jetpack Compose. Everything it does to a book happens on the phone.
 
 ## What it is for
 
-- **A PDF** keeps its pages as they are. Its metadata is edited, and it is saved under the
-  templated name.
+- **A PDF or a DjVu** keeps its pages as they are. Its metadata is edited, and it is saved
+  under the templated name.
 - **Every other ebook** — EPUB, FB2 and FB2.ZIP, MOBI and AZW3, LIT, DOCX, ODT, RTF, DOC, HTML, HTMLZ,
   TXT — gets its metadata edited, is converted to a normalised EPUB, and is saved under the
   templated name. The converter strips what a shop’s file brings along: it writes no colour of its
@@ -42,9 +42,19 @@ slip — a language code behind the number, a bracket that was not closed — as
 with a switch, and passes the chosen ones to 白い熊 書籍閲覧, which renames the files and carries
 each book’s place, highlights and notes over (since `0.0.0+011`). The list is kept between
 sessions and shown at once; “List the directory again” reads the directory anew (since
-`0.0.0+012`). The tab itself changes no file: a book is set right one
-by one, in its form. The head of the screen scrolls away with the list; a chip or a pill, held,
+`0.0.0+012`). The head of the screen scrolls away with the list; a chip or a pill, held,
 says what it is for (since `0.0.0+009`).
+
+**The library is set right in bulk** (since `0.1.0+000`). Every run shows a page first — one
+line a book with what changes in bold, all switched on — and does only what is left on.
+“Add tags” writes the tags of a name into the PDFs that lack them. “Fix” sets name and
+metadata of the books shown or marked right together: a tap on a line edits its proposal,
+“Spellings” gives an author written in several ways one form, and a book whose author is
+unknown is never proposed. The metadata goes into the file under its old name first; then
+白い熊 書籍閲覧 renames it. Marked books can be deleted, after a question that names every
+file. “Repair” (since `0.4.0+000`) makes an EPUB that holds a page of more than 500 kB anew —
+its text to the letter, its own metadata, its pages cut to size — under its unchanged name;
+the original is copied into the backup directory first.
 
 **PDFs are saved** (since `0.0.0+004`). A book is opened — from the app, by sharing it, or by
 opening it with the app — and its form is filled in from the file and its name. “Save to Library” and
@@ -71,7 +81,28 @@ valid XML to a strict program such as Calibre (since `0.0.0+015`). An EPUB opene
 directories gets its metadata alone, and every other byte of it stays. A locked EPUB is
 refused with the kind of lock named; nothing is circumvented.
 
-Converting the other kinds and the lookup come with the next builds;
+**Every other kind is converted** (since `0.2.0+000` and `0.3.0+000`). A book that is no
+EPUB is made into a plain one first and then goes the way of every EPUB: FictionBook
+(“.fb2”, “.fb2.zip”) with its notes marked, Microsoft Reader (“.lit”), Kindle (“.mobi”,
+“.azw3”) through libmobi — built without its decryption —, Word (“.docx”, “.doc”),
+OpenDocument (“.odt”), “.rtf”, HTML, zipped HTML and plain text, whose encoding is found
+where it is not named. A locked book and a document locked with a password are refused.
+
+**DjVu books get their metadata** (since `0.3.0+000`), as PDFs do: it goes into the
+annotations the whole document shares, where DjVuLibre and 白い熊 書籍閲覧 read it. No page
+is touched; every part but that one is copied byte for byte.
+
+**“Look up”** (since `0.4.0+000`) asks Open Library, the Deutsche Nationalbibliothek, NDL
+Search and openBD for the book — by its ISBN, or by its title and first author — on a tap,
+and shows what each knows. A chosen entry is laid beside the form field by field, each with a
+switch; only what is switched on is taken. No key, no account.
+
+**Several books at once** (since `0.4.0+000`). Files shared or picked together open as a
+list: the file, the name it will get, a switch, a tap to edit, tags and a language for all.
+One run saves them; nothing that is there already is written over, and a conversion that
+does not keep every letter is not saved. A long run goes on with the window closed, behind a
+notice with “Stop”.
+
 “`CHANGELOG-shiroikuma.md`” says what each build brings.
 
 - **Home** — “Open a book”, and the lists “Books made” and “Library” under the house tab bar.
@@ -82,12 +113,16 @@ Converting the other kinds and the lookup come with the next builds;
 
 ## Permissions
 
-Notifications, for the notice that shows while a diagnostic recording is on. The lookup, when it
-comes, will be the only thing that uses the network, and only on a tap.
+- **Notifications** — the notice of a diagnostic recording, and the notice of a long run.
+- **Network** — for “Look up” alone, and only on a tap. Nothing is sent but the ISBN, or the
+  title and the first author.
+- **Foreground service** and **wake lock** — so that a run over several books goes on while
+  the window is closed and the phone sleeps. Held for the length of such a run alone.
 
 ## Building
 
-JDK 21 and the Android SDK (compile SDK 37.2).
+JDK 21 and the Android SDK (compile SDK 37.2), with NDK 25.1.8937393 and CMake 3.22.1 for the
+Kindle bridge.
 
 ```
 ./gradlew :core:test

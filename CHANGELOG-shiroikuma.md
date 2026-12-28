@@ -2,6 +2,8 @@
 
 ## 0.4.1+000 — 2026-12-28
 
+### 白い熊 製本
+
 - **openBD is a fourth catalogue of “Look up”** — what Japan’s publishers say of their own
   books (openbd.jp; no key, no account). It finds a book by its ISBN alone: asked without
   one, its line says so. It has a switch of its own in Settings → Lookup, on like the others.
@@ -20,6 +22,8 @@
     shows that answer on NDL’s line as the error the service gave.
 
 ## 0.4.0+000 — 2026-12-28
+
+### 白い熊 製本
 
 - **“Look up” works** — stage 7.5 of the plan. The pill in the form asks the catalogues that
   are switched on in the settings — Open Library, the Deutsche Nationalbibliothek, NDL Search —
@@ -70,6 +74,8 @@
 
 ## 0.3.0+000 — 2026-12-28
 
+### 白い熊 製本
+
 - **DjVu books get their metadata edited**, as PDFs do — the pages stay as they are. A DjVu
   (“.djvu”, “.djv”) opens in the form with what it says of itself, and “Save to Library” /
   “Save to Export” write title, authors, tags, year and publisher into it under the templated
@@ -112,6 +118,8 @@
 
 ## 0.2.0+000 — 2026-12-28
 
+### 白い熊 製本
+
 - **FB2, Kindle and LIT books are converted** — stage 7.4 of the plan. The form’s “Convert”
   now works for FictionBook (“.fb2”, “.fb2.zip”), Kindle (“.mobi”, “.prc”, “.azw3”, “.azw”)
   and Microsoft Reader (“.lit”) books: each is made into a plain EPUB first and then goes
@@ -141,12 +149,16 @@
 
 ## 0.1.0+002 — 2026-12-28
 
+### 白い熊 製本
+
 - **The check before a rename goes by the build of 白い熊 書籍閲覧 that is installed**: from
   its `1.0.62+023` on (version code 660053) it reads DjVu and takes “#” and “?” in a name, so
   such a line is on like every other. With an older build, or none, the line stays off and
   says why.
 
 ## 0.1.0+001 — 2026-12-28
+
+### 白い熊 製本
 
 - **“Fix” never proposes a book whose author is still unknown** (白い熊: “definitely never
   propose to ‘Fix’ with author ‘Unknown’”): such a line is off and says that no author was
@@ -175,6 +187,8 @@
 
 ## 0.1.0+000 — 2026-12-28
 
+### 白い熊 製本
+
 - **“Fix” on the Library tab — names and metadata of many books at once** (白い熊: “We should
   have a bulk rename dialog where we can also click individual lines and fix the metadata.”).
   The pill “Fix — N” appears where the list is narrowed (search, kind, chip) and in the line
@@ -198,6 +212,8 @@
 
 ## 0.0.0+022 — 2026-12-28
 
+### 白い熊 製本
+
 - **A block of metadata with a name that is not ASCII is kept on the phone too.** Android’s
   reader of XML takes names of ASCII letters only and refused a block for a name XML allows
   (a property a program named after a company, with the sign the standard uses for a comma);
@@ -208,6 +224,8 @@
   the book that showed it.
 
 ## 0.0.0+021 — 2026-12-28
+
+### 白い熊 製本
 
 - **A PDF’s block of metadata that is no XML is set right and kept** (`Xmp.mended`), where its
   fault is one of those found in the library’s files: bytes behind its end — padding that is
@@ -223,6 +241,8 @@
   were refused now come through; the same fixtures on the phone’s own runtime.
 
 ## 0.0.0+020 — 2026-12-28
+
+### 白い熊 製本
 
 - **Adding tags to many PDFs is fast** (白い熊: “the renames in this directory are super slow -
   3 in one minute”; it was the run “Adding tags”, about 20 s a file). Each file is now read
