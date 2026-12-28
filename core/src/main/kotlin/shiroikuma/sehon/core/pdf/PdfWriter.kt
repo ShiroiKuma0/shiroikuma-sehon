@@ -22,12 +22,19 @@ object PdfWriter {
     /** The bytes to append to the file, and what was done, for the diagnostics. */
     class Update(val tail: ByteArray, val notes: List<String>)
 
+    /** Why the tags alone are not written into a file whose block of metadata cannot be taken over as it is. */
+    const val BLOCK = "the block of metadata cannot be read, and is not given up for the tags"
+
     /**
      * The update that puts [meta] into the PDF in [source], stamped [now]. Throws [PdfProblem]
      * for a file that is refused. The update is read back before it is handed out: a file the app
      * itself could not read again is never written.
+     *
+     * With [tagsOnly] the tags of [meta] are written and nothing else: the title, the authors
+     * and all other metadata of the file stay to the letter — for adding tags to many books at
+     * once, where no form was looked at.
      */
-    fun update(source: PdfSource, meta: BookMeta, now: ZonedDateTime): Update {
+    fun update(source: PdfSource, meta: BookMeta, now: ZonedDateTime, tagsOnly: Boolean = false): Update {
         val document = PdfDocument(source)
         document.encryption()?.let { throw PdfProblem(it, if (it == PdfTrouble.DRM) "locked by a rights handler" else "needs a password") }
         val crypt = document.crypt
@@ -43,10 +50,12 @@ object PdfWriter {
         val tags = Xmp.tags(meta).joinToString(", ")
         val info = (oldInfo?.second ?: PdfDict()).copy()
         fun put(key: String, text: String) { if (text.isEmpty()) info.entries.remove(key) else info[key] = PdfText.encode(text) }
-        put("Title", title); put("Author", authors); put("Keywords", tags)
+        if (!tagsOnly) { put("Title", title); put("Author", authors) }
+        put("Keywords", tags)
         // The two dates of the change name the same instant: a reader that weighs the Info dictionary against the XMP finds them equal.
         info["ModDate"] = PdfString(("D:" + now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + now.format(DateTimeFormatter.ofPattern("xxx")).replace(":", "'") + "'").toByteArray(Charsets.ISO_8859_1))
-        val xmp = Xmp.merge(runCatching { document.xmp() }.getOrNull(), meta, now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx")))
+        val xmp = Xmp.merge(runCatching { document.xmp() }.getOrNull(), meta, now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx")), tagsOnly)
+            ?: throw PdfProblem(PdfTrouble.DAMAGED, BLOCK)
 
         // Every object of the update: its number, its generation, and its body. In an encrypted
         // file the strings and the block are encrypted with the key of the object they belong to.
@@ -131,9 +140,11 @@ object PdfWriter {
 
         // The file as it will be is read once more, by the same code that reads any PDF.
         val check = runCatching { PdfDocument(PdfJoined(source, tail)) }.getOrElse { throw PdfProblem(PdfTrouble.DAMAGED, "the update cannot be read back: ${it.message}") }
-        val written = runCatching { (check.info()?.second?.get("Title") as? PdfString)?.let { PdfText.decode(it.bytes) }.orEmpty() }.getOrDefault("\u0000")
+        // What is looked for is what was written: the title — or, where the tags alone were written, the tags.
+        val key = if (tagsOnly) "Keywords" else "Title"
+        val written = runCatching { (check.info()?.second?.get(key) as? PdfString)?.let { PdfText.decode(it.bytes) }.orEmpty() }.getOrDefault("\u0000")
         val read = runCatching { check.xmp() }.getOrNull()
-        if (written != title.filter { it >= ' ' }.trim() || read == null || !read.contentEquals(xmp)) throw PdfProblem(PdfTrouble.DAMAGED, "the update does not read back as written")
+        if (written != (if (tagsOnly) tags else title).filter { it >= ' ' }.trim() || read == null || !read.contentEquals(xmp)) throw PdfProblem(PdfTrouble.DAMAGED, "the update does not read back as written")
         return Update(tail, document.notes + "written=${offsets.keys.sorted()} catalog=${oldXmp == null} info=${oldInfo == null} restricted=${crypt != null} bytes=${tail.size}")
     }
 

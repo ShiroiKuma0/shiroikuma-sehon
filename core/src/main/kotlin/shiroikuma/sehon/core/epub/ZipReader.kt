@@ -17,6 +17,9 @@ class ZipReader(private val source: PdfSource) {
     /** The names of the files in the archive, in the order of its list. */
     val names: Set<String> get() = entries.keys
 
+    /** How large the file called [name] is once unpacked, as the archive's list says; -1 where there is none. */
+    fun size(name: String): Long = entries[name]?.size ?: -1
+
     init {
         val tailSize = minOf(source.length, 65_557L + 20).toInt()
         val tailAt = source.length - tailSize

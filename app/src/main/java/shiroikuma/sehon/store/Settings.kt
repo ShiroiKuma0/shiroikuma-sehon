@@ -17,6 +17,7 @@ enum class SetFlag(val key: String, val default: Boolean) {
     LOOKUP_OPEN_LIBRARY("lookup_open_library", true),
     LOOKUP_DNB("lookup_dnb", true),
     LOOKUP_NDL("lookup_ndl", true),
+    LOOKUP_OPENBD("lookup_openbd", true),
 }
 
 /** A setting that is a whole number; [default], [min], [max] and [step] in the unit the key names. */

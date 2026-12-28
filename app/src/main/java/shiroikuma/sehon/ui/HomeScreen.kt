@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Summarize
@@ -99,6 +100,9 @@ import shiroikuma.sehon.store.SetText
 import shiroikuma.sehon.store.Settings
 
 /** The kinds of file the app takes, as the home screen and the refusal name them. */
+/** What a made book is, for the lists: a PDF and a DjVu kept their pages, everything else became an EPUB. */
+private fun madeKind(book: MadeBook): String = if (book.pdf) "pdf" else if (book.name.endsWith(".djvu", ignoreCase = true)) "djvu" else "epub"
+
 internal fun kindsLine(): String = BookKind.entries.joinToString(", ") { it.label }
 
 /**
@@ -106,9 +110,9 @@ internal fun kindsLine(): String = BookKind.entries.joinToString(", ") { it.labe
  * list under it: as the list is pushed up, the head goes first and the list takes its room; as
  * the list is pulled down past its top, the head comes back.
  */
-private class Head {
+private class Head(start: Float = 0f) {
     var height by mutableIntStateOf(0)
-    var offset by mutableFloatStateOf(0f)
+    var offset by mutableFloatStateOf(start)
 
     private fun move(by: Float): Offset {
         val old = offset
@@ -133,9 +137,11 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    val head = remember { Head() }
+    // How far the head was pushed away is kept with the rest of the screen.
+    val head = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<Head, Float>({ it.offset }, { Head(it) })) { Head() }
     // The app's own picker: any file, because a file manager knows an ebook by many types or by none.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) Incoming.take(context, uri) }
+    // One book goes to its form; several picked together are a batch.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.size == 1) Incoming.take(context, uris[0]) else if (uris.size > 1) shiroikuma.sehon.store.Batch.take(context, uris) }
 
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND)).nestedScroll(head.connection)) {
         Row(Modifier.fillMaxWidth().background(SkUi.color(SkRole.BAR_TOP_GROUND)).padding(start = SK_EDGE, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +212,7 @@ private fun MadeList() {
     var state by rememberSaveable { mutableStateOf<String?>(null) }
     val words = remember(query) { skFold(query).split(' ').filter { it.isNotBlank() } }
     val worded = remember(all, words) { all.filter { b -> val text = skFold(b.title + " " + b.authors + " " + b.name + " " + b.source); words.all { it in text } } }
-    val found = worded.filter { state == null || (state == "pdf") == it.pdf }
+    val found = worded.filter { state == null || madeKind(it) == state }
     Column(Modifier.fillMaxSize().padding(horizontal = SK_EDGE)) {
         Spacer(Modifier.height(8.dp))
         ListSearchField(query, { query = it }, found.size, all.size, stringResource(R.string.made_search))
@@ -214,8 +220,8 @@ private fun MadeList() {
         FilterShareBar(
             listOf(
                 FilterState("pdf", stringResource(R.string.kind_pdf), SkUi.color(SkRole.KIND_PDF), Icons.Rounded.PictureAsPdf, worded.count { it.pdf }),
-                FilterState("epub", stringResource(R.string.kind_epub), SkUi.color(SkRole.KIND_EPUB), Icons.AutoMirrored.Rounded.MenuBook, worded.count { !it.pdf }),
-            ),
+                FilterState("epub", stringResource(R.string.kind_epub), SkUi.color(SkRole.KIND_EPUB), Icons.AutoMirrored.Rounded.MenuBook, worded.count { madeKind(it) == "epub" }),
+            ) + (worded.count { madeKind(it) == "djvu" }.takeIf { it > 0 }?.let { listOf(FilterState("djvu", stringResource(R.string.kind_djvu), SkUi.color(SkRole.KIND_DJVU), Icons.Rounded.Collections, it)) } ?: emptyList()),
             state, { state = it }, Modifier.padding(top = 4.dp),
         )
         // A word in place of the books is a part of the list too: so the head above comes back with a pull.
@@ -246,14 +252,18 @@ private fun MadeRow(book: MadeBook) {
             if (found == null) SkToast.show(gone, long = true) else Incoming.take(context, found.second, origin = found.first)
         }
     }.padding(vertical = 6.dp)) {
-        RowIcon(if (book.pdf) Icons.Rounded.PictureAsPdf else Icons.AutoMirrored.Rounded.MenuBook, SkUi.color(if (book.pdf) SkRole.KIND_PDF else SkRole.KIND_EPUB))
+        when (madeKind(book)) {
+            "pdf" -> RowIcon(Icons.Rounded.PictureAsPdf, SkUi.color(SkRole.KIND_PDF))
+            "djvu" -> RowIcon(Icons.Rounded.Collections, SkUi.color(SkRole.KIND_DJVU))
+            else -> RowIcon(Icons.AutoMirrored.Rounded.MenuBook, SkUi.color(SkRole.KIND_EPUB))
+        }
         Column(Modifier.weight(1f)) {
             Text(book.title.ifBlank { book.name }, color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = labelSp(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (book.authors.isNotBlank()) Text(book.authors, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(book.name, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Event, null, tint = SkUi.color(SkRole.MADE_DATE_ICON), modifier = Modifier.size(14.dp))
-                Text(" " + STAMP.format(Date(book.at)) + "  ·  " + (book.source.takeIf { it.length <= 10 } ?: stringResource(if (book.pdf) R.string.kind_pdf else R.string.kind_epub)), color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1)
+                Text(" " + STAMP.format(Date(book.at)) + "  ·  " + (book.source.takeIf { it.length <= 10 } ?: stringResource(when (madeKind(book)) { "pdf" -> R.string.kind_pdf; "djvu" -> R.string.kind_djvu; else -> R.string.kind_epub })), color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp(), maxLines = 1)
                 // Where it was saved: the directory's icon in its colour, and its name.
                 if (place != null) {
                     Text("  ·  ", color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp())

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Save
@@ -95,7 +96,6 @@ import shiroikuma.sehon.core.input.BookKind
 import shiroikuma.sehon.core.meta.BookMeta
 import shiroikuma.sehon.core.meta.FileName
 import shiroikuma.sehon.core.meta.NameParser
-import shiroikuma.sehon.core.meta.TitleForm
 import shiroikuma.sehon.core.meta.Vocabulary
 import shiroikuma.sehon.core.pdf.PdfTrouble
 import shiroikuma.sehon.sk.RowIcon
@@ -187,9 +187,16 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
     // The day of publication the file named is kept as long as the year in the form is still its year.
     val date = if (year.length == 4 && found.date.startsWith(year)) found.date else year
     val meta = BookMeta(title, subtitle, authors, tags, language, year.toIntOrNull(), date, publisher, series, seriesIndex, isbn, description)
-    val name = FileName.of(meta, kind.output, Settings.value(SetText.NAME_PREFIX), Settings.languages, Settings.value(SetText.NAME_OTHERWISE))
-    val later = stringResource(R.string.form_later)
+    // The name carries the title with its article at the end; the title itself, in the form and in the book, keeps it in front.
+    val articleLast = Settings.on(SetFlag.ARTICLE_LAST)
+    val name = FileName.of(meta, kind.output, Settings.value(SetText.NAME_PREFIX), Settings.languages, Settings.value(SetText.NAME_OTHERWISE), articleLast)
+    val lookupNote = stringResource(R.string.form_lookup_note)
+    val runBusy = stringResource(R.string.run_busy)
+    // "Look up": the providers are asked on this tap alone.
+    var looking by remember { mutableStateOf(false) }
     val epub = kind == BookKind.EPUB
+    // The kinds that are converted to an EPUB; the others come with later stages.
+    val converts = kind in Convert.KINDS
     // An EPUB opened again from one of the directories: its metadata alone is written.
     val again = epub && opened.origin != null
     // A picture chosen as the cover: a JPEG in the app's cache, by its path.
@@ -202,14 +209,15 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
     // What lies in the two directories, read once: the form warns of a book that is there already.
     val trees = remember { Place.entries.associateWith { it.tree(context) } }
     var there by remember { mutableStateOf<Map<Place, List<String>>>(emptyMap()) }
-    LaunchedEffect(trees) { there = withContext(Dispatchers.IO) { trees.mapValues { (_, tree) -> if (tree == null) emptyList() else Output.entries(context, tree).map { it.name } } } }
+    // The library's names come from the kept list where there is one: listing thousands of files takes seconds.
+    LaunchedEffect(trees) { there = withContext(Dispatchers.IO) { trees.mapValues { (place, tree) -> if (tree == null) emptyList() else if (place == Place.LIBRARY && LibraryIndex.listedFor(tree)) LibraryIndex.names() else Output.entries(context, tree).map { it.name } } } }
     val table = Settings.languages
     val known = remember(there, table) {
         there.mapValues { (_, names) -> names.mapNotNull { n -> NameParser.template(n, table)?.let { Triple(n, skFold(it.title), it.authors.map(::skFold).toSet()) } } }
     }
     // The book this one would stand beside, in each directory: one of the same title and authors.
-    val same = remember(known, title, subtitle, authors) {
-        val mine = skFold(FileName.title(meta)); val people = authors.map(::skFold).toSet()
+    val same = remember(known, title, subtitle, authors, language, articleLast) {
+        val mine = skFold(FileName.nameTitle(meta, articleLast)); val people = authors.map(::skFold).toSet()
         if (mine.isBlank()) emptyMap() else known.mapNotNull { (place, books) -> books.firstOrNull { it.second == mine && it.third == people }?.let { place to it.first } }.toMap()
     }
     // The save: where to, running, or how it ended.
@@ -218,41 +226,56 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
     var outcome by remember { mutableStateOf<Output.Outcome?>(null) }
     // A book opened again from the directory it is saved into, under another name: what becomes of the old file is asked first.
     var renamed by remember { mutableStateOf(false) }
+    // A book opened again from the directory it is saved into, under its own name: the save writes into that file, and is asked for first.
+    var into by remember { mutableStateOf<Place?>(null) }
     val scope = rememberCoroutineScope()
 
     /** Writes the book as [target] into [tree]: a PDF with its new metadata, an EPUB as it was converted — or, opened again, with its new metadata alone. */
-    fun write(app: Context, source: File, target: String, tree: Uri, replace: Boolean, remove: Uri?): Output.Outcome {
-        if (kind == BookKind.PDF) return Output.savePdf(app, source, meta, target, tree, replace, remove)
+    fun write(app: Context, source: File, target: String, tree: Uri, replace: Boolean, remove: Uri?, find: ((String) -> Uri?)? = null): Output.Outcome {
+        if (kind == BookKind.PDF) return Output.savePdf(app, source, meta, target, tree, replace, remove, find = find)
+        if (kind == BookKind.DJVU) return Output.saveDjvu(app, source, meta, target, tree, replace, remove, find = find)
         val done = converted
         val picture = coverPath?.let { runCatching { File(it).readBytes() }.getOrNull() }
-        return Output.saveEpub(app, target, tree, replace, remove) { out -> if (done != null) done.file.copyTo(out, overwrite = true) else EpubMetaWriter.rewrite(source, out, meta, cover = picture) }
+        return Output.saveEpub(app, target, tree, replace, remove, find) { out -> if (done != null) done.file.copyTo(out, overwrite = true) else EpubMetaWriter.rewrite(source, out, meta, cover = picture) }
     }
     val report = converted?.report?.encode().orEmpty()
 
     fun convert() {
+        if (shiroikuma.sehon.work.Runs.on) { SkToast.show(runBusy, long = true); return }
         val source = opened.file
         if (source == null || converting) return
         converting = true
         val picture = coverPath
         scope.launch {
             val app = context.applicationContext
-            val result = withContext(Dispatchers.IO) { runCatching { Convert.run(app, source, meta, picture?.let { runCatching { File(it).readBytes() }.getOrNull() }) } }
+            val result = withContext(Dispatchers.IO) { runCatching { Convert.run(app, source, kind, meta, picture?.let { runCatching { File(it).readBytes() }.getOrNull() }) } }
             converting = false
             result.onSuccess { converted = it }.onFailure { failure = it }
         }
     }
 
-    fun save(place: Place, replace: Boolean = false, removeOld: Boolean? = null) {
+    fun save(place: Place, replace: Boolean = false, removeOld: Boolean? = null, confirmed: Boolean = false, oldName: Boolean = false) {
+        if (shiroikuma.sehon.work.Runs.on) { SkToast.show(runBusy, long = true); return }
         val source = opened.file
         val tree = trees[place]
         if (tree == null || source == null || saving) return
         target = place
-        if (opened.origin == place && opened.name != name && removeOld == null) { renamed = true; return }
-        saving = true
-        // A book saved again where it was opened from, under its own name, is that very file: there is nothing to ask.
+        if (opened.origin == place && opened.name != name && removeOld == null && !oldName) { renamed = true; return }
+        // "Keep the old name": the new metadata goes into the file as it is called, and nothing is renamed.
+        val name = if (oldName) opened.name else name
+        // A book saved again where it was opened from, under its own name, is that very file: the save writes into it,
+        // and never without a word (白い熊, 2026-12-28: "So it overwrites the file without warning? Wrong.").
         val own = opened.origin == place && opened.name == name
+        if (own && !confirmed && !oldName) { into = place; return }
+        saving = true
+        // Where a name lies is known without listing the directory: it is the file that was opened, or the library's kept list says.
+        val find: ((String) -> Uri?)? = when {
+            own -> { n -> opened.uri.takeIf { n == opened.name } }
+            place == Place.LIBRARY && LibraryIndex.listedFor(tree) -> LibraryIndex::uri
+            else -> null
+        }
         scope.launch {
-            val result = withContext(Dispatchers.IO) { write(context.applicationContext, source, name, tree, replace || own, opened.uri.takeIf { removeOld == true }) }
+            val result = withContext(Dispatchers.IO) { write(context.applicationContext, source, name, tree, replace || own, opened.uri.takeIf { removeOld == true }, find) }
             saving = false
             if (result is Output.Outcome.Saved) {
                 MadeBooks.add(
@@ -280,7 +303,7 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
         scope.launch {
             val app = context.applicationContext
             val result = withContext(Dispatchers.IO) {
-                val saved = write(app, source, opened.name, tree, replace = true, remove = null)
+                val saved = write(app, source, opened.name, tree, replace = true, remove = null, find = { n -> opened.uri.takeIf { n == opened.name } })
                 if (saved !is Output.Outcome.Saved) return@withContext saved
                 val answer = LibraryIndex.renameOne(app, opened.name, name)
                 val reason = answer.reason ?: return@withContext Output.Outcome.Saved(name, LibraryIndex.uri(name) ?: Output.entries(app, tree).firstOrNull { it.name == name }?.uri ?: saved.uri)
@@ -300,25 +323,36 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
         }
     }
 
+    if (looking) LookupDialog(meta, opened.file, kind, coverable = converts && !again, onDismiss = { looking = false }) { taken, cover ->
+        looking = false
+        title = taken.title; subtitle = taken.subtitle; authors = taken.authors; language = taken.language; year = taken.year?.toString().orEmpty()
+        publisher = taken.publisher; series = taken.series; seriesIndex = taken.seriesIndex; isbn = taken.isbn; description = taken.description
+        if (cover != null) coverPath = cover
+    }
     val made = converted
     if (made != null) PreviewScreen(made, name, saving, target, ready = { trees[it] != null }, onSave = { save(it) }, onBack = { if (!saving) converted = null })
     else Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
         TitleBar(stringResource(R.string.form_title), onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             // What was opened, and what the app does with a file of its kind.
-            Field(stringResource(R.string.form_source), if (kind == BookKind.PDF) Icons.Rounded.PictureAsPdf else Icons.AutoMirrored.Rounded.MenuBook,
-                if (kind == BookKind.PDF) SkRole.KIND_PDF else SkRole.FORM_SOURCE_ICON, tag = opened.name, qualifier = kind.label + " · " + humanSize(opened.bytes),
+            Field(stringResource(R.string.form_source), when (kind) { BookKind.PDF -> Icons.Rounded.PictureAsPdf; BookKind.DJVU -> Icons.Rounded.Collections; else -> Icons.AutoMirrored.Rounded.MenuBook },
+                when (kind) { BookKind.PDF -> SkRole.KIND_PDF; BookKind.DJVU -> SkRole.KIND_DJVU; else -> SkRole.FORM_SOURCE_ICON }, tag = opened.name, qualifier = kind.label + " · " + humanSize(opened.bytes),
                 note = when {
+                    kind == BookKind.PDF && opened.origin != null -> stringResource(R.string.form_source_pdf_again, placeName(opened.origin))
                     kind == BookKind.PDF -> stringResource(R.string.form_source_pdf)
+                    kind == BookKind.DJVU && opened.origin != null -> stringResource(R.string.form_source_djvu_again, placeName(opened.origin))
+                    kind == BookKind.DJVU -> stringResource(R.string.form_source_djvu)
                     again -> stringResource(R.string.form_source_again, placeName(opened.origin))
-                    epub -> stringResource(R.string.form_source_epub)
+                    converts -> stringResource(R.string.form_source_epub)
                     else -> stringResource(R.string.form_source_other)
                 })
 
             // The cover, where it is seen: the book's own, or the picture chosen in its place. A tap on it chooses another.
-            if (epub) CoverField(opened.file, coverPath) { coverPath = it }
+            if (converts) CoverField(opened.file, kind, coverPath) { coverPath = it }
 
-            Field(stringResource(R.string.form_field_title), Icons.Rounded.Title, SkRole.FORM_TITLE_ICON) { SkTextField(title, { title = it }, singleLine = true) }
+            // Where the name carries the title otherwise than the book does — its article at the end — the field says so.
+            Field(stringResource(R.string.form_field_title), Icons.Rounded.Title, SkRole.FORM_TITLE_ICON,
+                note = if (FileName.nameTitle(meta, articleLast) != FileName.title(meta)) stringResource(R.string.form_title_note) else null) { SkTextField(title, { title = it }, singleLine = true) }
 
             Field(stringResource(R.string.form_field_subtitle), Icons.Rounded.ShortText, SkRole.FORM_TITLE_ICON, note = stringResource(R.string.form_subtitle_note)) { SkTextField(subtitle, { subtitle = it }, singleLine = true) }
 
@@ -344,8 +378,6 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
                     Settings.languages.keys.forEach { code ->
                         SkPill(languageName(code), main = language == code, textSize = noteSp()) {
                             language = if (language == code) "" else code
-                            // The article is taken by the book's language: with the language known, it moves to the title's end.
-                            if (language.isNotEmpty() && Settings.on(SetFlag.ARTICLE_LAST)) title = TitleForm.articleLast(title, language)
                         }
                     }
                 }
@@ -379,27 +411,27 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
         SkDivider()
         // The actions: the one the form is for, thick; the others thin. What does not work yet says so, held or tapped.
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = SK_EDGE, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SkPill(stringResource(R.string.form_lookup), icon = Icons.Rounded.TravelExplore, iconTint = SkUi.color(SkRole.FORM_LOOKUP_ICON), enabled = false, onLongClick = { SkToast.show(later, long = true) }) {}
-            val soon = stringResource(R.string.form_later_kind)
-            if (kind == BookKind.PDF || again) {
+            SkPill(stringResource(R.string.form_lookup), icon = Icons.Rounded.TravelExplore, iconTint = SkUi.color(SkRole.FORM_LOOKUP_ICON), enabled = !saving && !converting && (title.isNotBlank() || isbn.isNotBlank()), onLongClick = { SkToast.show(lookupNote, long = true) }) { looking = true }
+            if (kind.keeps || again) {
                 // One pill for each directory; the library, which the app is for, is the thick one.
                 val ready = !saving && opened.file != null && FileName.title(meta).isNotBlank()
                 Place.entries.forEach { place ->
                     val unset = stringResource(R.string.place_unset, placeName(place))
+                    // Where the save would write into the very file that was opened, the pill says so.
+                    val own = opened.origin == place && opened.name == name
                     SkPill(
-                        stringResource(if (saving && target == place) R.string.form_saving else if (place == Place.LIBRARY) R.string.form_save_library else R.string.form_save_export),
+                        stringResource(if (saving && target == place) R.string.form_saving else if (own) R.string.form_save_into else if (place == Place.LIBRARY) R.string.form_save_library else R.string.form_save_export),
                         main = place == Place.LIBRARY, icon = placeIcon(place), iconTint = SkUi.color(placeRole(place)), enabled = ready && trees[place] != null,
                         onLongClick = { if (trees[place] == null) SkToast.show(unset, long = true) },
                     ) { save(place) }
                 }
-            } else if (epub) {
+            } else {
                 val convertNote = stringResource(R.string.form_convert_note)
                 SkPill(stringResource(if (converting) R.string.form_converting else R.string.form_convert), main = true, icon = Icons.Rounded.AutoStories, iconTint = SkUi.color(SkRole.KIND_EPUB),
                     enabled = !converting && opened.file != null && FileName.title(meta).isNotBlank(), onLongClick = { SkToast.show(convertNote, long = true) }) { convert() }
-            } else SkPill(stringResource(R.string.form_convert), main = true, icon = Icons.Rounded.AutoStories, iconTint = SkUi.color(SkRole.KIND_EPUB), enabled = false, onLongClick = { SkToast.show(soon, long = true) }) {}
+            }
         }
         when {
-            kind != BookKind.PDF && !epub -> Text(stringResource(R.string.form_later_kind), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
             trees.values.all { it == null } -> Text(stringResource(R.string.home_no_output), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
             opened.file == null -> Text(stringResource(R.string.form_unread), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(start = SK_EDGE, end = SK_EDGE, bottom = 8.dp))
             // A book of the library is written to where it lies: the reader should not have it open meanwhile.
@@ -414,6 +446,8 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
             buttons = { SkPill(stringResource(R.string.sk_ok), main = true) { failure = null } },
         ) {
             if (locked != null) Text(lockedText(locked))
+            // A book whose text does not fit into the memory the phone gives the app: said in plain words, not as a fault.
+            else if (e is OutOfMemoryError) Text(stringResource(R.string.convert_failed_memory, humanSize(opened.bytes)))
             else { Text(stringResource(R.string.convert_failed_text)); Spacer(Modifier.height(8.dp)); Text(e.message ?: e.javaClass.simpleName, fontFamily = FontFamily.Monospace, fontSize = noteSp()) }
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.nothing_saved))
@@ -434,7 +468,7 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
             ) {
                 Text(o.name, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = noteSp())
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(when { o.name != name -> R.string.saved_renamed_text; kind == BookKind.PDF -> R.string.saved_pdf_text; again -> R.string.saved_again_text; else -> R.string.saved_epub_text }, placeName(target)))
+                Text(stringResource(when { o.name != name -> R.string.saved_renamed_text; kind == BookKind.PDF -> R.string.saved_pdf_text; kind == BookKind.DJVU -> R.string.saved_djvu_text; again -> R.string.saved_again_text; else -> R.string.saved_epub_text }, placeName(target)))
             }
         }
         is Output.Outcome.Unrenamed -> SkDialog(
@@ -496,12 +530,29 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
         }
         null -> Unit
     }
+    into?.let { place ->
+        SkDialog(
+            onDismiss = { into = null }, title = stringResource(R.string.into_title), icon = placeIcon(place), iconTint = SkUi.color(placeRole(place)),
+            buttons = {
+                SkPill(stringResource(R.string.into_go), main = true, icon = Icons.Rounded.Save, iconTint = SkUi.color(placeRole(place))) { into = null; save(place, confirmed = true) }
+                SkPill(stringResource(R.string.sk_cancel)) { into = null }
+            },
+        ) {
+            Text(stringResource(R.string.into_text, placeName(place)))
+            Spacer(Modifier.height(8.dp))
+            Text(opened.name, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = noteSp())
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(when (kind) { BookKind.PDF -> R.string.into_pdf; BookKind.DJVU -> R.string.into_djvu; else -> R.string.into_epub }))
+            if (place == Place.LIBRARY) { Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.form_library_open), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp()) }
+        }
+    }
     if (renamed) SkDialog(
         onDismiss = { renamed = false }, title = stringResource(R.string.renamed_title), icon = Icons.Rounded.DriveFileRenameOutline, iconTint = SkUi.color(SkRole.FORM_NAME_ICON),
         buttons = {
             // In the library the reader does the renaming, and nothing it keeps for the book is lost; elsewhere the old file can simply go.
             if (target == Place.LIBRARY) SkPill(stringResource(R.string.renamed_go), main = true, icon = Icons.Rounded.DriveFileRenameOutline, iconTint = SkUi.color(SkRole.FORM_NAME_ICON)) { renamed = false; saveRenamed() }
             else SkPill(stringResource(R.string.renamed_remove), icon = Icons.Rounded.DeleteForever, destructive = true) { renamed = false; save(target, removeOld = true) }
+            SkPill(stringResource(R.string.renamed_old), icon = Icons.Rounded.Save, iconTint = SkUi.color(placeRole(target))) { renamed = false; save(target, oldName = true) }
             SkPill(stringResource(R.string.renamed_keep)) { renamed = false; save(target, removeOld = false) }
             SkPill(stringResource(R.string.sk_cancel), main = target != Place.LIBRARY) { renamed = false }
         },
@@ -511,6 +562,8 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
         Text(opened.name, fontFamily = FontFamily.Monospace, fontSize = noteSp())
         Text("⇒ $name", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = noteSp())
         if (target == Place.LIBRARY) { Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.renamed_reader)) }
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.renamed_old_note))
     }
 }
 
@@ -522,6 +575,9 @@ private fun lockedText(trouble: EpubTrouble): String = stringResource(when (trou
     EpubTrouble.DRM_LCP -> R.string.epub_refused_lcp
     EpubTrouble.DRM_APPLE -> R.string.epub_refused_apple
     EpubTrouble.DRM_OTHER -> R.string.epub_refused_other
+    EpubTrouble.DRM_LIT -> R.string.epub_refused_lit
+    EpubTrouble.DRM_KINDLE -> R.string.epub_refused_kindle
+    EpubTrouble.PASSWORD -> R.string.epub_refused_password
 })
 
 /**
@@ -533,7 +589,7 @@ private fun lockedText(trouble: EpubTrouble): String = stringResource(when (trou
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CoverField(source: File?, chosen: String?, onChosen: (String?) -> Unit) {
+private fun CoverField(source: File?, kind: BookKind, chosen: String?, onChosen: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -541,7 +597,7 @@ private fun CoverField(source: File?, chosen: String?, onChosen: (String?) -> Un
     var shown by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(source, chosen) {
         val picture = withContext(Dispatchers.IO) {
-            val bytes = chosen?.let { runCatching { File(it).readBytes() }.getOrNull() } ?: source?.let(Convert::ownCover) ?: return@withContext null
+            val bytes = chosen?.let { runCatching { File(it).readBytes() }.getOrNull() } ?: source?.let { Convert.ownCover(context, it, kind) } ?: return@withContext null
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

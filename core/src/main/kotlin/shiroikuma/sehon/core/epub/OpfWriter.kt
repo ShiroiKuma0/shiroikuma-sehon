@@ -138,7 +138,8 @@ object OpfWriter {
             line("<meta name=\"calibre:series\" content=\"${xml(meta.series.trim())}\"/>")
             line("<meta name=\"calibre:series_index\" content=\"${xml(index)}\"/>")
         }
-        if (title.isNotEmpty()) line("<meta name=\"calibre:title_sort\" content=\"${xml(title)}\"/>")
+        // The sort entry is the title as the file name carries it, the article at its end; the title itself keeps it in front.
+        if (title.isNotEmpty()) line("<meta name=\"calibre:title_sort\" content=\"${xml(FileName.nameTitle(meta).trim())}\"/>")
         if (!stamped) line("<meta name=\"calibre:timestamp\" content=\"${stamp(now)}\"/>")
         if (three) line("<meta property=\"dcterms:modified\">${now.withZoneSameInstant(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'"))}</meta>")
         if (cover != null) line("<meta name=\"cover\" content=\"${xml(cover)}\"/>")

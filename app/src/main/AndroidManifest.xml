@@ -4,6 +4,15 @@
     <!-- The notice that stays while a diagnostic recording is on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The lookup alone uses the network, and only on a tap on "Look up". -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- A batch of books, or a repair of library books, goes on while the app's window is closed. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- … and does not stand still while the phone sleeps. Held for the length of such a run alone. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- The reader the books are made for: after a save the app offers to bring it to the front, and must be able to see that it is installed. -->
     <queries>
         <package android:name="shiroikuma.shosekietsuran" />
@@ -12,6 +21,7 @@
     <application
         android:name=".SehonApp"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
@@ -34,6 +44,10 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/vnd.djvu" />
+                <data android:mimeType="image/x-djvu" />
+                <data android:mimeType="image/x.djvu" />
+                <data android:mimeType="image/djvu" />
                 <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/x-fictionbook+xml" />
                 <data android:mimeType="application/x-fictionbook" />
@@ -54,6 +68,19 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- Several books shared at once: a batch. A file manager names a mixed lot by its widest type. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="image/vnd.djvu" />
+                <data android:mimeType="image/x-djvu" />
+                <data android:mimeType="image/x.djvu" />
+                <data android:mimeType="image/djvu" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/rtf" />
+            </intent-filter>
             <!-- … or opened with it: both lead to the book's form. -->
             <intent-filter android:label="@string/app_name">
                 <action android:name="android.intent.action.VIEW" />
@@ -61,6 +88,10 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/vnd.djvu" />
+                <data android:mimeType="image/x-djvu" />
+                <data android:mimeType="image/x.djvu" />
+                <data android:mimeType="image/djvu" />
                 <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/x-fictionbook+xml" />
                 <data android:mimeType="application/x-fictionbook" />
@@ -93,5 +124,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- Holds the app in the foreground while a long run is under way; the work is the app's own, on files of the phone. -->
+        <service
+            android:name=".work.RunService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
     </application>
 </manifest>

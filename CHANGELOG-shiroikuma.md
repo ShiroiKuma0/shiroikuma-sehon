@@ -1,5 +1,343 @@
 # 白い熊 製本 — changelog
 
+## 0.4.1+000 — 2026-12-28
+
+- **openBD is a fourth catalogue of “Look up”** — what Japan’s publishers say of their own
+  books (openbd.jp; no key, no account). It finds a book by its ISBN alone: asked without
+  one, its line says so. It has a switch of its own in Settings → Lookup, on like the others.
+  Where a record has the publisher’s description or a cover, both can be taken.
+- **A long run no longer stands still while the phone sleeps.** The batch and the repair
+  hold a wake lock for as long as they run, and give it back when they end or are stopped.
+  The app now asks for the permission `WAKE_LOCK`, for this alone.
+- **A catalogue’s “Title : subtitle” is taken apart** into title and subtitle (NDL Search,
+  openBD).
+- **NDL Search**: a translator, an illustrator or a supervisor is no longer taken for an
+  author where an author is named; “[著]” and “著” written onto a name are read; a given name
+  that ends in 作, 文, 絵 or 画 keeps it. The feed’s own summary of a record is no longer
+  taken for the book’s description.
+  - NDL’s search interface answered “503 Service Unavailable” on the day of this build,
+    from two networks, so this part is still untried against the live service. The lookup
+    shows that answer on NDL’s line as the error the service gave.
+
+## 0.4.0+000 — 2026-12-28
+
+- **“Look up” works** — stage 7.5 of the plan. The pill in the form asks the catalogues that
+  are switched on in the settings — Open Library, the Deutsche Nationalbibliothek, NDL Search —
+  for the book: by its ISBN (the form’s, or one an EPUB names on its first or last pages),
+  and otherwise by its title and first author. Nothing else is sent, and nothing is asked
+  before the tap.
+  - Each catalogue answers on its own line: its books, or why there are none (“Nothing
+    found”, no network, no answer in time, the error the service gave).
+  - A tap on a book shows what it would change, field by field — “what the form has ⇒ what
+    the catalogue says” — each with a switch. What the form lacks is switched on; what the
+    form says otherwise is off until it is switched on. “Take” puts the chosen fields into
+    the form; nothing is saved by it.
+  - Open Library’s cover can be taken for a book that is being converted; it is fetched on
+    that tap.
+  - The app now asks for the permission `INTERNET`, for this alone. No key, no account, and a
+    User-Agent that names the app and nothing else.
+- **Several books at once** — the batch of stage 7.5. Several files shared to the app
+  together, or picked together with “Open a book”, open as a list: one line a book with the
+  file, the name it will be saved under, and its kind and size. A tap on a line sets its
+  title, authors, year, tags and language right; its switch leaves it out; “Set for all” adds
+  tags to every book and gives them a language. “Save all to Library” / “Save all to Export”
+  then saves them one after another — a PDF or a DjVu with its metadata, every other kind
+  converted.
+  - Nothing that is there already is written over: such a book is marked and left.
+  - A book whose conversion does not keep every letter, or breaks a link, is not saved; a
+    locked book is refused. Each line says how its book fared.
+  - Every saved book is entered in “Books made” with its report.
+- **A long run goes on with the window closed.** The batch and the repair run behind a
+  notice that says how far they are, with “Stop” — a foreground service of the app’s own
+  (permissions `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`). While such a run is
+  under way, the form waits with “Convert” and the save pills.
+- **Library repair** — stage 7.7. “Read metadata” now also notes, for every EPUB, the size of
+  its largest page and whether this app made the book; the EPUBs an earlier build read are
+  read once more for that. The chip “Oversized pages” shows the books with a page of more
+  than 500 KB, and “Repair” — there, or for marked books — opens a page with one line a book,
+  all switched on but those the app has made already.
+  - A repair makes the book anew as a converted book is made — its text to the letter, its
+    own metadata, its pages cut to size — and writes it into the file where it lies, under
+    its unchanged name.
+  - **The original is copied into the backup directory first**, where nothing is written
+    over. Without a backup directory outside the library nothing is repaired; a book whose
+    copy does not get there, or whose new form would not keep every letter, is left as it
+    is. The report names each book with what it gained, or why it was left.
+  - The page warns that the place 白い熊 書籍閲覧 keeps for a repaired book may shift.
+  - Checked on the PC over all 7516 EPUBs of the library: 108 hold a page over 500 KB; all
+    108 are made anew with every letter kept and no problem, and two of them still hold one
+    page that cannot be cut.
+
+## 0.3.0+000 — 2026-12-28
+
+- **DjVu books get their metadata edited**, as PDFs do — the pages stay as they are. A DjVu
+  (“.djvu”, “.djv”) opens in the form with what it says of itself, and “Save to Library” /
+  “Save to Export” write title, authors, tags, year and publisher into it under the templated
+  name. In the Library tab DjVu books have their own filter and icon, “Read metadata” reads
+  them, and “Fix” and “Add tags” write into them; “Books made” lists them as DjVu. The colour
+  of the DjVu icon is a role of its own on the UI page.
+  - The metadata goes where DjVuLibre and 白い熊 書籍閲覧 read it: into the annotations the
+    whole document shares (“`shared_anno.iff`”), as `(metadata …)` and as XMP. A document
+    that has no such part gets one; **no page is touched** — every page is in the result
+    byte for byte, and only the document’s directory is written anew.
+  - What another program wrote there — its own keys, the other annotations — stays.
+  - A document whose pages lie in files of their own (“indirect”) is refused with an
+    explanation.
+  - Checked over all 61 DjVu books of the library on the PC, with DjVuLibre as the second
+    opinion (every result opens, shows the metadata, and decodes the same pages), and on the
+    phone’s own runtime, where the results are the same byte for byte.
+- **Office documents, pages and texts are converted** — stage 7.6 of the plan. “Convert” now
+  works for Word (“.docx”, “.doc”), OpenDocument (“.odt”), “.rtf”, HTML (“.html”, “.htm”,
+  “.xhtml”), zipped HTML (“.htmlz”) and plain text (“.txt”). Each is made into a plain EPUB
+  and then goes the way of every EPUB. With this, every kind the app accepts is handled; the
+  note about kinds to come is gone.
+  - **Word, OpenDocument, RTF**: with the converters taken from 白い熊 読書 — headings,
+    lists, tables, pictures and notes. A file is taken for what it is, not for what its name
+    says (many a “.doc” is RTF).
+  - **A document locked with a password is refused** with an explanation; the app opens no
+    lock.
+  - **HTML**: read as it is — tags left open, attributes without quotes — and written anew
+    as sound XML with its text as it stands. Scripts, forms and frames are left out, and so
+    is a picture that is not in the file itself; a “.htmlz” brings its pictures, its sheet,
+    its metadata and its cover. Headings become the contents.
+  - **Plain text**: the paragraphs are found as the text marks them — a line a paragraph
+    where lines are long, an empty line or a line set in where they are cut short; lines of
+    Japanese are joined without a space. Lines such as “Chapter 3”, “Kapitola 3” or “第三章”
+    become headings and the contents.
+  - **The encoding** of a text or a page that does not name it is found: a mark at its
+    start, UTF-8, UTF-16, or a guess among Shift_JIS, EUC-JP, windows-1251, KOI8-R,
+    windows-1250 and windows-1252. The preview shows the book before anything is saved.
+  - Tried on the PC and on the phone’s own runtime with one book made into every kind by
+    Calibre and LibreOffice, and with the library’s one “.doc”: every letter kept.
+
+## 0.2.0+000 — 2026-12-28
+
+- **FB2, Kindle and LIT books are converted** — stage 7.4 of the plan. The form’s “Convert”
+  now works for FictionBook (“.fb2”, “.fb2.zip”), Kindle (“.mobi”, “.prc”, “.azw3”, “.azw”)
+  and Microsoft Reader (“.lit”) books: each is made into a plain EPUB first and then goes
+  the way of every EPUB — cut into files, cleaned, given its metadata and contents, shown in
+  the preview before anything is saved. The form shows the book’s own cover for these kinds
+  too.
+  - **FictionBook**: a file for every section, titles as headings by their depth, epigraphs,
+    cites, poems and tables in their shape, the pictures as files, the body of notes as notes
+    that 白い熊 書籍閲覧 shows where they are called. Read in the encoding the file names
+    (UTF-8, windows-1251, UTF-16 …). No letter is changed: where Calibre’s conversion of the
+    same book has curled the quotes and made dashes, this one keeps what the book says.
+  - **Kindle**: through libmobi (LGPL-3.0-or-later), built into the app as its one native
+    library. It is built without its decryption; **a locked book is refused** with an
+    explanation.
+  - **Microsoft Reader**: with the reader taken from 白い熊 読書. A book keyed to its owner is
+    refused; the sealed kind, whose key lies in the file itself, is opened.
+  - Tried on the phone’s own runtime before the build: the samples and the library’s two
+    AZW3 books convert with every letter kept and no dead link.
+- **“Spellings — N” on the page of fixes**: where an author is written in several ways
+  among the books shown — “Family, Given” beside “Given Family”, another spacing, accents
+  left out — one form is set for all of them. Forms that have the same words in another order
+  are joined by themselves; forms that differ by a word or an initial, which may be two
+  people, only where 白い熊 picks one. “Plain cases only” goes back to the first.
+- **The rename check knows 白い熊 書籍閲覧 `1.0.62+024`** (version code 660054): from that
+  build on it reads DjVu and takes “#” and “?” in a name. Its answer “not a book” for a file
+  of a kind it does not read is said in words.
+
+## 0.1.0+002 — 2026-12-28
+
+- **The check before a rename goes by the build of 白い熊 書籍閲覧 that is installed**: from
+  its `1.0.62+023` on (version code 660053) it reads DjVu and takes “#” and “?” in a name, so
+  such a line is on like every other. With an older build, or none, the line stays off and
+  says why.
+
+## 0.1.0+001 — 2026-12-28
+
+- **“Fix” never proposes a book whose author is still unknown** (白い熊: “definitely never
+  propose to ‘Fix’ with author ‘Unknown’”): such a line is off and says that no author was
+  found. A tap enters one; the switch, set by hand, fixes the rest alone — and a stand-in is
+  never written into a file’s metadata.
+- **“Set for all”** on the page of fixes: authors, year and tags, entered once, go into every
+  line; what is left empty changes nothing. For the books that name no person anywhere — the
+  issues of a periodical, a series — where 白い熊 says who stands as the author (白い熊: “Leave
+  to me.”).
+- **The proposals find more**: several people behind the last comma (“…, 山田花子 & 鈴木一郎”,
+  “…, Ann Example, Bořek Vzorný”); names in Chinese characters; initials (“A. E. Example”);
+  “et al.” behind a name is dropped; a year or a span of years that stands before the title
+  in the name itself (“1933.Title”, “2010-2011 Title”) leaves the title and — where the
+  name’s own year is the stand-in 1999 — becomes the year, of a span the last (白い熊:
+  “Last.”); a date in front (“2019-03 …”) stays, since it says which issue this is. Where the
+  name is known to have been made from “Year Title, Author”, one word behind the last comma
+  is the author too (“Faidón, Platón”), as is a name of two Chinese characters, and two
+  names in Chinese characters with a space between are two people. The people are looked for
+  before a subtitle is split off.
+- **“Anonymous” is no stand-in**: such a book is no longer under “Author unknown”.
+- **What 白い熊 書籍閲覧 would refuse is said before a run** (`core/…/library/ReaderNames.kt`,
+  from the answer of its chat on `bad_name`): on the pages “Rename” and “Fix”, a line whose
+  file is of a kind 書籍閲覧 does not read (DjVu), whose new name has “#” or “?”, or is longer
+  than 255 bytes, is off and says why. It can be switched on by hand, to try all the same: a
+  later build of 書籍閲覧 may take it.
+
+## 0.1.0+000 — 2026-12-28
+
+- **“Fix” on the Library tab — names and metadata of many books at once** (白い熊: “We should
+  have a bulk rename dialog where we can also click individual lines and fix the metadata.”).
+  The pill “Fix — N” appears where the list is narrowed (search, kind, chip) and in the line
+  of marked books; it opens a page, one line a book: “old name ⇒ new name” with what changes
+  in bold, or — where the name stays — the name and the metadata that goes into the file.
+  Every line that changes something is on. **A tap on a line edits it**: title with subtitle,
+  authors, year, tags, with the name they give shown as they change, and three pills that
+  fill the fields from the app’s proposal, the file name or the metadata. On “Fix” the
+  metadata is written into the file under its old name (a PDF where it lies, an EPUB with
+  every other entry as it was; everything else the file says stays), then 白い熊 書籍閲覧
+  renames it. A page takes 600 books at most.
+- **What is proposed** (`core/…/library/BookFix.kt`): the name’s title, authors, year and
+  tags; the file’s wording of the title where it says the same; and, from metadata whose
+  title reads “2002 Title, Author” — as most of the books under “File name differs” have it —
+  the year before the title, and the author behind the title’s last comma where the name
+  names nobody and what stands there is a name.
+- **A new chip, “Author unknown”** (白い熊: “For ‘Unknown’ and such we need a separate
+  filter, so we edit the authors etc. there.”): the books whose file name names nobody.
+- A report at the end names every book where something was not done, with the reason, and
+  says how long the run took.
+
+## 0.0.0+022 — 2026-12-28
+
+- **A block of metadata with a name that is not ASCII is kept on the phone too.** Android’s
+  reader of XML takes names of ASCII letters only and refused a block for a name XML allows
+  (a property a program named after a company, with the sign the standard uses for a comma);
+  the PC’s reader takes it, so no test on the PC showed it. Such signs inside tags now go
+  through the reader as stand-ins of plain letters and come out as they were (`Xmp.ascii`,
+  `Xmp.named`). “Add tags” refused such a file in `+021`; a save from the form dropped its
+  block. Tried on the phone’s own runtime with the fixtures and with an append to a copy of
+  the book that showed it.
+
+## 0.0.0+021 — 2026-12-28
+
+- **A PDF’s block of metadata that is no XML is set right and kept** (`Xmp.mended`), where its
+  fault is one of those found in the library’s files: bytes behind its end — padding that is
+  no white space, or the rest of something longer; a well-known prefix (“`xmp:`”, “`stEvt:`” …)
+  used without being declared; references to signs XML does not have (“`&#0;`”), which are
+  taken out; and bytes that are no UTF-8, each read as the letter Latin-1 gives it. Every
+  element and every letter of the block stays.
+- So **“Add tags” now writes into such files** — in `+020` it refused them — and **a save from
+  the form no longer drops such a block** and with it what the form does not own (the program
+  that made the file, its history, its PDF/A mark). A block that still cannot be read is
+  refused for the tags alone and written anew by the form, as before.
+- Tests: the faults as fixtures; the run over every PDF of the library, where all blocks that
+  were refused now come through; the same fixtures on the phone’s own runtime.
+
+## 0.0.0+020 — 2026-12-28
+
+- **Adding tags to many PDFs is fast** (白い熊: “the renames in this directory are super slow -
+  3 in one minute”; it was the run “Adding tags”, about 20 s a file). Each file is now read
+  where it lies, and the update — a few kilobytes — is appended to it (`core/…/pdf/PdfAppend.kt`,
+  `Output.appendPdf`): the directory of thousands of files is not listed, the PDF is not copied
+  into the cache, and it is not written anew twice. The file’s length is noted first; what was
+  appended is read back; where anything fails, the file is cut back to that length and is to
+  the byte what it was. Where the directory does not hand a file out for reading and writing
+  at once, the run takes the long way of a save.
+- **A save from the form no longer lists the directory**: the names of the Library directory
+  come from the kept list, and the file to write into is the one that was opened, or the one
+  the kept list names.
+- **The reports of “Rename” and “Add tags” say how long the run took**, and how long a file
+  took on average — for renames that is the time 白い熊 書籍閲覧 took to answer.
+- **A PDF whose block of metadata cannot be taken over as it is does not get the tags alone**:
+  the report says so and points to the form, which writes all metadata anew.
+- Tests: tags appended in place to every kind of fixture, the restricted ones included; a
+  file that cannot be written and a writing that breaks off halfway leave the file as it was;
+  the tags-only update over every PDF of the library, read back, leaves the rest unchanged.
+
+## 0.0.0+019 — 2026-12-28
+
+### 白い熊 製本
+
+- **Fixed: after a book was edited and saved, the home screen came back on “Books made”.**
+  Home is now as it was left — the tab, the search, the kind, the chip, the place in the list
+  and how far its head was pushed away — when the form, the settings or the UI page give way
+  to it again.
+- **The question before a run of renames is the size of the page, one line a book**: “old ⇒
+  new” with what changes in bold — letter by letter — and the long stretches that stay the
+  same cut short. A long hold on a line shows both names whole. “All” and “None” stand with
+  the buttons at the foot.
+- **“Add tags” on the Library tab**: the PDFs whose file name carries tags that their
+  metadata lacks are listed on a page, one line a book — title and authors, the tags the
+  metadata has, and after “⇒ +” the tags that are added, in bold — all switched on. The app
+  writes into each file the tags alone (`PdfWriter.update(tagsOnly)`): title, authors and
+  everything else the file says stay to the letter, the pages are not touched and the name
+  does not change. What a file says now is read from the file itself before it is written.
+  A window shows the run and can stop it; a report names what was not written, and why.
+- **Every proposed rename is switched on at first**, the titles that begin with “A” or “An”
+  included; their line of doubt is gone.
+
+## 0.0.0+018 — 2026-12-28
+
+### 白い熊 製本
+
+- **Books of the Library tab can be selected and deleted.** “Select”, or a long hold on a
+  book, starts choosing; a tap then marks a book, shown by a switch in front of it. A line
+  that stays in place above the list says how many are marked and holds “Delete”, “All
+  shown” — every book the search, the kind and the chip leave — and “End selection”; the
+  back key ends it too.
+- **Nothing is deleted before a question that names every file.** It says that the files go
+  for good, that copies elsewhere are not touched, and that 白い熊 書籍閲覧 drops what it keeps
+  for these books at its next scan. “Cancel” is the thick pill; the files go on the red one
+  alone. Afterwards the books leave the list, the kept addresses and “Books made”; a file the
+  directory did not delete is named in a window of its own.
+- New colour role “Library: “Select” icon”.
+- **A subtitle follows the title after a semicolon, always**: “Title; Subtitle”, in the file
+  name and in the title the book carries. Until now the semicolon stood only behind a title
+  that ends with its article, and a comma everywhere else — a misreading of “mind the
+  semicolon”. A title in this form comes apart into title and subtitle again when the book is
+  opened. A name of the library that has a comma there is left as it is, until its book is
+  edited and its subtitle is known.
+
+## 0.0.0+017 — 2026-12-28
+
+### 白い熊 製本
+
+- **A save that writes into the file that was opened asks first.** A book opened again — from
+  “Books made” or from the Library tab — is the file the app saved, in the Library or the
+  Export directory. Saving it there under its own name writes the new metadata into that very
+  file; until `0.0.0+016` this happened without a word. Now a dialog names the file and the
+  directory, says what stays as it is, and writes only on “Write into it”.
+- **“Rename” on the Library tab finds names that begin with their article.** A name of the
+  library carries the article at the title’s end — “Quiet harbour, the” — and a name that has
+  it in front is now proposed for correction beside the two slips in the numbers, by the
+  language the name’s number says (English and German). Each is shown as “old ⇒ new” with its
+  switch, and 白い熊 書籍閲覧 does the renaming. A title that begins with “A” or “An” is
+  switched off at first, with a line saying why: it may be a letter or a word of the title.
+  Nothing is proposed while “Article at the end” is off in the settings.
+- **“Keep the old name”** is a new choice in the dialog “The name has changed”: the new
+  metadata is written into the file, and the file keeps the name it has. Until now a book
+  whose proposed name differed could only be renamed or saved as a second copy.
+- **The form says what it is about to do**: the File block names the directory the book was
+  opened from, and the pill of that directory reads “Save into this file” for as long as the
+  name has not changed.
+
+## 0.0.0+016 — 2026-12-28
+
+### 白い熊 製本
+
+- **The title of a book keeps its article in front; the file name alone moves it to the end.**
+  The form shows “The art of war”, and that is what is written into the book — an EPUB’s
+  title, a PDF’s title in both of its places. The file name carries “Art of war, the”, and so
+  does the sort entry of the metadata (`calibre:title_sort`). Until `0.0.0+015` the form’s
+  title itself was turned round, and the turned form went into the book.
+- A book opened again from the library gets its title back upright: where the file says the
+  same title as its name, the file’s wording is taken; otherwise the name’s, with the article
+  set in front again (“Old lighthouse keeper, the; 12 short walks” gives the title “The old
+  lighthouse keeper” and the subtitle “12 short walks”, and the same name again). Metadata
+  that was written in the name’s form by an earlier build is set upright in the same way.
+- Choosing the language no longer changes the title field; the name below follows it.
+- Under “Title” a line says so where the name carries the title otherwise than the book does.
+- The setting “Article to the end” says that it is about the file name alone.
+- **Fixed: an end tag of an element without content that stood far behind it** — a `</col>`
+  after the rows of its table — stayed when the element was written closed. Every such end
+  tag goes now. Found in one book when every EPUB of the library was run through.
+- **Large books take less memory**: what was written is read back one file at a time, not
+  all at once. The library’s largest book (217 MB of text in 8 967 files) converts on the PC
+  with this; on the phone the app now asks for the large heap, and a book that still does not
+  fit is refused in plain words instead of with a fault’s name.
+- **Fixed: stray end tags on a rewritten cover page.** Where a book’s cover page held empty
+  anchors, their end tags stayed behind when the page was rewritten, and the page was no XML.
+  Found by the strict check in one book of the library’s sample.
+
 ## 0.0.0+015 — 2026-12-28
 
 ### 白い熊 製本

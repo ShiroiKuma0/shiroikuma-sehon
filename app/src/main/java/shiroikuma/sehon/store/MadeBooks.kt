@@ -60,6 +60,22 @@ object MadeBooks {
         }
     }
 
+    /** Takes the lines of the files [names] of the directory [place] out of the list: they were deleted there. */
+    @Synchronized
+    fun forget(place: String, names: Set<String>) {
+        val next = all.filter { !(it.place == place && it.name in names) }
+        if (next.size == all.size) return
+        all = next
+        val f = file ?: return
+        runCatching {
+            val part = File(f.parentFile, "$FILE.part")
+            part.writeText(JSONArray().apply {
+                next.forEach { b -> put(JSONObject().put("name", b.name).put("title", b.title).put("authors", b.authors).put("source", b.source).put("pdf", b.pdf).put("at", b.at).put("report", b.report).put("place", b.place).put("uri", b.uri)) }
+            }.toString())
+            part.renameTo(f)
+        }
+    }
+
     /** The source's kind as the list shows it: "FB2", "PDF". */
     fun sourceLabel(kind: BookKind): String = kind.label
 }

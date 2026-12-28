@@ -54,6 +54,13 @@ object Incoming {
     /** Takes the file an intent brings — shared (SEND) or opened with the app (VIEW). True when there was one. */
     fun take(context: Context, intent: Intent?): Boolean {
         intent ?: return false
+        // Several books shared at once are a batch; one alone goes to its form.
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val all = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            if (all.isEmpty()) return false
+            if (all.size == 1) take(context, all[0], null) else shiroikuma.sehon.store.Batch.take(context, all)
+            return true
+        }
         val uri = when (intent.action) {
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             Intent.ACTION_VIEW -> intent.data
@@ -77,7 +84,7 @@ object Incoming {
         }
         val mime = type?.takeIf { it.isNotBlank() && it != "*/*" } ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
         val kind = BookKind.of(name, mime)
-        Diag.note(context, if (kind == BookKind.PDF) DiagKind.PDF else DiagKind.CONVERSION, "opened kind=${kind?.label ?: "none"} type=$mime bytes=$bytes")
+        Diag.note(context, if (kind?.keeps == true) DiagKind.PDF else DiagKind.CONVERSION, "opened kind=${kind?.label ?: "none"} type=$mime bytes=$bytes")
         if (kind == null) { refused = Opened(uri, name, bytes, mime, null); return }
         // The book is copied into the app's own cache and read there: what it says of itself fills the form.
         val app = context.applicationContext

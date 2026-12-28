@@ -8,6 +8,8 @@ import java.time.ZonedDateTime
 import shiroikuma.sehon.core.epub.EpubProblem
 import shiroikuma.sehon.core.epub.EpubTrouble
 import shiroikuma.sehon.core.meta.BookMeta
+import shiroikuma.sehon.core.pdf.PdfAppend
+import shiroikuma.sehon.core.pdf.PdfAppendFailed
 import shiroikuma.sehon.core.pdf.PdfFile
 import shiroikuma.sehon.core.pdf.PdfProblem
 import shiroikuma.sehon.core.pdf.PdfTrouble
@@ -84,13 +86,13 @@ object Output {
      * The pages are not touched: the file is copied as it is, and the new metadata is appended.
      * With [replace], a file of that name takes the new bytes where it lies, once the book is
      * complete beside it. [remove] is the file the book was opened from for editing, where it is
-     * to give way to the new one: it is deleted once the new one is there.
+     * to give way to the new one: it is deleted once the new one is there. [find]: see [existing].
      */
-    fun savePdf(context: Context, source: File, meta: BookMeta, name: String, tree: Uri, replace: Boolean, remove: Uri? = null): Outcome {
+    fun savePdf(context: Context, source: File, meta: BookMeta, name: String, tree: Uri, replace: Boolean, remove: Uri? = null, tagsOnly: Boolean = false, find: ((String) -> Uri?)? = null): Outcome {
         fun note(line: String) = Diag.note(context, DiagKind.PDF, line)
-        if (!replace && entries(context, tree).any { it.name == name }) return Outcome.Exists(name)
+        if (!replace && existing(context, tree, name, find) != null) return Outcome.Exists(name)
         val update = try {
-            PdfFile(source).use { PdfWriter.update(it, meta, ZonedDateTime.now()) }
+            PdfFile(source).use { PdfWriter.update(it, meta, ZonedDateTime.now(), tagsOnly) }
         } catch (e: PdfProblem) {
             note("refused ${e.trouble.name.lowercase()}: ${e.message}")
             return Outcome.Refused(e.trouble)
@@ -99,20 +101,94 @@ object Output {
             return Outcome.Failed(e.message ?: e.javaClass.simpleName)
         }
         update.notes.forEach(::note)
-        return put(context, DiagKind.PDF, name, tree, replace, remove, source.length() + update.tail.size) { out ->
+        return put(context, DiagKind.PDF, name, tree, replace, remove, source.length() + update.tail.size, find) { out ->
             source.inputStream().use { it.copyTo(out, 1 shl 16) }
             out.write(update.tail)
         }
     }
 
     /**
+     * Saves the DjVu document in [source] with [meta] as its metadata as [name] in the directory
+     * [tree]. The pages are not touched: every part of the document is copied as it lies, and
+     * the metadata goes into the part of shared annotations, where "djvused" keeps it. The
+     * document is written whole into the app's cache and read again before it takes the place
+     * of anything. [replace], [remove] and [find] as for a PDF; with [tagsOnly] the tags alone.
+     */
+    fun saveDjvu(context: Context, source: File, meta: BookMeta, name: String, tree: Uri, replace: Boolean, remove: Uri? = null, tagsOnly: Boolean = false, find: ((String) -> Uri?)? = null): Outcome {
+        fun note(line: String) = Diag.note(context, DiagKind.PDF, line)
+        if (!replace && existing(context, tree, name, find) != null) return Outcome.Exists(name)
+        val book = File(File(context.cacheDir, "outgoing").apply { mkdirs() }, "save.djvu")
+        try {
+            book.delete()
+            shiroikuma.sehon.core.djvu.DjvuDoc.write(source, book, meta, ZonedDateTime.now(), tagsOnly)
+            val (pages, sound) = PdfFile(book).use { val d = shiroikuma.sehon.core.djvu.DjvuDoc(it); d.parts.count { p -> p.page } to d.sound() }
+            val before = PdfFile(source).use { shiroikuma.sehon.core.djvu.DjvuDoc(it).parts.count { p -> p.page } }
+            if (!sound || pages != before) throw java.io.IOException("the written document does not read back as the one that was opened")
+        } catch (e: Exception) {
+            note("failed making DjVu: ${e.javaClass.simpleName} ${e.message}")
+            book.delete()
+            return Outcome.Failed(e.message ?: e.javaClass.simpleName)
+        }
+        note("DjVu written: ${source.length()} → ${book.length()} bytes${if (tagsOnly) ", tags only" else ""}")
+        return try { put(context, DiagKind.PDF, name, tree, replace, remove, book.length(), find) { out -> book.inputStream().use { it.copyTo(out, 1 shl 16) } } } finally { book.delete() }
+    }
+
+    /**
+     * The file called [name] in the directory [tree], where there is one. [find] says where a
+     * name lies when the caller knows — the file that was opened, or the kept list of the
+     * library; without it the directory is listed, which takes seconds in one of thousands of
+     * files.
+     */
+    private fun existing(context: Context, tree: Uri, name: String, find: ((String) -> Uri?)?): Entry? =
+        if (find != null) find(name)?.let { Entry(name, it) } else entries(context, tree).firstOrNull { it.name == name }
+
+    /** The reason of a [Outcome.Failed] where the tags alone were to be written and the file's block of metadata cannot be taken over. */
+    const val BLOCK = "block"
+
+    /** The reason of a [Outcome.Failed] where the file could not be opened for reading and writing at once: the caller then takes the long way. */
+    const val NO_ACCESS = "the file does not open for reading and writing"
+
+    /**
+     * Adds metadata to the PDF at [address] where it lies, for a run over many books: the file
+     * is read in place, and the update — a few kilobytes — is appended to it; nothing is
+     * listed, copied or written anew. [meta] is handed what the file says now and gives what
+     * is to be written; null from it means there is nothing to write, and null comes back.
+     * With [tagsOnly] the tags alone are written.
+     *
+     * The file's length is noted first. Where the appending does not end as it should, or does
+     * not read back, the file is cut back to that length: it is then to the byte what it was.
+     */
+    fun appendPdf(context: Context, name: String, address: Uri, tagsOnly: Boolean, meta: (BookMeta) -> BookMeta?): Outcome? {
+        fun note(line: String) = Diag.note(context, DiagKind.PDF, line)
+        val descriptor = runCatching { context.contentResolver.openFileDescriptor(address, "rw") }.getOrNull() ?: return Outcome.Failed(NO_ACCESS)
+        return descriptor.use { pfd ->
+            try {
+                // Two channels of the one open file: neither owns it, and closing the descriptor ends both.
+                val done = PdfAppend.run(java.io.FileInputStream(pfd.fileDescriptor).channel, java.io.FileOutputStream(pfd.fileDescriptor).channel, ZonedDateTime.now(), tagsOnly, meta) ?: return@use null
+                done.notes.forEach(::note)
+                note("appended bytes=${done.bytes} tagsOnly=$tagsOnly")
+                Outcome.Saved(name, address)
+            } catch (e: PdfProblem) {
+                note("refused ${e.trouble.name.lowercase()}: ${e.message}")
+                if (e.message == PdfWriter.BLOCK) Outcome.Failed(BLOCK) else Outcome.Refused(e.trouble)
+            } catch (e: PdfAppendFailed) {
+                note("failed appending: ${e.message}; set back=${e.whole}")
+                Outcome.Failed(e.message.orEmpty() + if (e.whole) "" else " — the file could not be set back and may carry a part of the addition at its end")
+            } catch (e: Exception) {
+                note("failed reading: ${e.javaClass.simpleName} ${e.message}")
+                Outcome.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    /**
      * Saves an EPUB as [name] in the directory [tree]. [make] writes the complete book into the
      * file it is handed, in the app's own cache: the conversion's result, or the book as it was
-     * with new metadata. [replace] and [remove] as for a PDF.
+     * with new metadata. [replace], [remove] and [find] as for a PDF.
      */
-    fun saveEpub(context: Context, name: String, tree: Uri, replace: Boolean, remove: Uri? = null, make: (File) -> Unit): Outcome {
+    fun saveEpub(context: Context, name: String, tree: Uri, replace: Boolean, remove: Uri? = null, find: ((String) -> Uri?)? = null, make: (File) -> Unit): Outcome {
         fun note(line: String) = Diag.note(context, DiagKind.CONVERSION, line)
-        if (!replace && entries(context, tree).any { it.name == name }) return Outcome.Exists(name)
+        if (!replace && existing(context, tree, name, find) != null) return Outcome.Exists(name)
         val book = File(File(context.cacheDir, "outgoing").apply { mkdirs() }, "save.epub")
         try {
             book.delete()
@@ -126,7 +202,7 @@ object Output {
             book.delete()
             return Outcome.Failed(e.message ?: e.javaClass.simpleName)
         }
-        return try { put(context, DiagKind.CONVERSION, name, tree, replace, remove, book.length()) { out -> book.inputStream().use { it.copyTo(out, 1 shl 16) } } } finally { book.delete() }
+        return try { put(context, DiagKind.CONVERSION, name, tree, replace, remove, book.length(), find) { out -> book.inputStream().use { it.copyTo(out, 1 shl 16) } } } finally { book.delete() }
     }
 
     /**
@@ -134,10 +210,10 @@ object Output {
      * directory [tree]: under a temporary name first, then under its own — or, where a file of
      * that name is there and [replace] is set, into that file where it lies.
      */
-    private fun put(context: Context, kind: DiagKind, name: String, tree: Uri, replace: Boolean, remove: Uri?, total: Long, write: (java.io.OutputStream) -> Unit): Outcome {
+    private fun put(context: Context, kind: DiagKind, name: String, tree: Uri, replace: Boolean, remove: Uri?, total: Long, find: ((String) -> Uri?)?, write: (java.io.OutputStream) -> Unit): Outcome {
         fun note(line: String) = Diag.note(context, kind, line)
         val resolver = context.contentResolver
-        val old = entries(context, tree).filter { it.name == name }
+        val old = listOfNotNull(existing(context, tree, name, find))
         if (old.isNotEmpty() && !replace) return Outcome.Exists(name)
         var part: Uri? = null
         return try {

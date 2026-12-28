@@ -252,8 +252,8 @@ class Doc(val src: String, xml: Boolean = false) {
     /** Puts [text] right behind the piece [i]: it belongs to the piece, and goes where the piece goes. */
     fun append(i: Int, text: String) { after[i] = after[i].orEmpty() + text }
 
-    /** The piece [i] as it is written now, without what was put before it. */
-    fun text(i: Int): String = (replaced[i] ?: tags[i]?.render() ?: source(i)).let { t -> after[i]?.let { t + it } ?: t }
+    /** The piece [i] as it is written now, without what was put before it. A piece that was taken out leaves nothing, not even what was put behind it. */
+    fun text(i: Int): String = (replaced[i] ?: tags[i]?.render() ?: source(i)).let { t -> if (replaced[i]?.isEmpty() == true) t else after[i]?.let { t + it } ?: t }
 
     /** The start tag at [i] once more, for an element that goes on in the next file: without its id, which stays with the first. */
     fun reopened(i: Int): String {
@@ -280,7 +280,7 @@ class Doc(val src: String, xml: Boolean = false) {
             val r = replaced[i]
             val t = tags[i]
             n += if (r != null) utf8(r) else if (t != null) utf8(t.render()) else utf8(src, tokens[i].start, tokens[i].end)
-            after[i]?.let { n += utf8(it) }
+            if (r == null || r.isNotEmpty()) after[i]?.let { n += utf8(it) }
         }
         return n
     }

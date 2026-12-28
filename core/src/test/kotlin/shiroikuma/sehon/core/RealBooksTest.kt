@@ -11,6 +11,9 @@ import shiroikuma.sehon.core.meta.NameParser
 import shiroikuma.sehon.core.meta.Prefill
 import shiroikuma.sehon.core.meta.Vocabulary
 import shiroikuma.sehon.core.pdf.PdfFile
+import shiroikuma.sehon.core.pdf.PdfJoined
+import shiroikuma.sehon.core.pdf.PdfDocument
+import shiroikuma.sehon.core.pdf.PdfMeta
 import shiroikuma.sehon.core.pdf.PdfProblem
 import shiroikuma.sehon.core.pdf.PdfTrouble
 import shiroikuma.sehon.core.pdf.PdfWriter
@@ -97,6 +100,29 @@ class RealBooksTest {
             counts.merge(outcome, 1, Int::plus)
         }
         println("PDFs: ${files.size} in ${(System.currentTimeMillis() - started) / 1000} s; $counts")
+
+        // The tags alone, as a run over many books adds them: the update is made and read back, and the rest of what the file says must stand as it was.
+        val tagged = java.util.TreeMap<String, Int>()
+        val begun = System.currentTimeMillis()
+        files.forEach { file ->
+            val outcome = try {
+                PdfFile(file).use { source ->
+                    val before = PdfMeta.of(PdfDocument(source))
+                    val update = PdfWriter.update(source, BookMeta(tags = before.tags + "sehon-added"), now, tagsOnly = true)
+                    val after = PdfMeta.of(PdfDocument(PdfJoined(source, update.tail)))
+                    val kept = before.copy(tags = emptyList()) == after.copy(tags = emptyList())
+                    // A block that was no XML and held text no reader could take reads better once it is set right: that is no change of what the file says.
+                    fun garbled(m: BookMeta) = (listOf(m.title, m.publisher, m.description) + m.authors).any { t -> t.any { it == '\uFFFD' || it < ' ' && it != '\n' && it != '\t' } }
+                    val tags = after.tags.map { it.lowercase() }.toSet() == (before.tags + "sehon-added").map { it.lowercase() }.toSet()
+                    if (!kept && garbled(before) && !garbled(after)) "written, garbled text set right" else if (!kept) "the rest changed" else if (!tags) "the tags differ" else "written"
+                }
+            } catch (e: PdfProblem) {
+                if (e.trouble == PdfTrouble.DAMAGED) "refused: " + e.message.orEmpty().replace(Regex("\\d+"), "N").take(60) else e.trouble.name.lowercase()
+            } catch (e: Throwable) { "crash: " + e.javaClass.simpleName }
+            tagged.merge(outcome, 1, Int::plus)
+        }
+        println("PDFs, the tags alone: ${files.size} in ${(System.currentTimeMillis() - begun) / 1000} s; $tagged")
+        assertTrue(tagged.keys.none { it.startsWith("crash") || it == "the rest changed" || it == "the tags differ" })
         println("PDFs refused as damaged, by reason: $reasons")
         assertTrue((counts["crashed"] ?: 0) == 0)
     }
@@ -125,8 +151,81 @@ class RealBooksTest {
         println("Index: ${books.size} books in $seconds s; $states")
         // The names the app would correct: how many, how many are in order after, and how many would meet a name that is taken.
         val names = books.mapTo(HashSet()) { it.name }
-        val fixes = books.mapNotNull { b -> shiroikuma.sehon.core.meta.NameFix.proposal(b.name)?.let { b.name to it } }
-        println("Index renames: ${fixes.size} proposed; exact after=${fixes.count { NameParser.exact(it.second) }}; taken=${fixes.count { it.second in names }}; twice=${fixes.size - fixes.map { it.second }.toSet().size}")
+        val fixed = books.mapNotNull { b -> shiroikuma.sehon.core.meta.NameFix.fix(b.name)?.let { b.name to it } }
+        val fixes = fixed.map { it.first to it.second.name }
+        println("Index renames: ${fixes.size} proposed; without the article ${books.count { shiroikuma.sehon.core.meta.NameFix.proposal(it.name, articleLast = false) != null }}; not sure ${fixed.count { !it.second.sure }}; with a subtitle made ${fixes.count { "; " in it.second && "; " !in it.first }}; exact after=${fixes.count { NameParser.exact(it.second) }}; taken=${fixes.count { it.second in names }}; twice=${fixes.size - fixes.map { it.second }.toSet().size}")
+        // What a run over many books would propose, for the books whose name names nobody and for those whose name and metadata differ.
+        val nobody = books.filter { shiroikuma.sehon.core.library.Finding.NOBODY in shiroikuma.sehon.core.library.LibraryCheck.findings(it, variants) }
+        val differing = books.filter { shiroikuma.sehon.core.library.Finding.DIFFERS in shiroikuma.sehon.core.library.LibraryCheck.findings(it, variants) }
+        fun proposals(of: List<shiroikuma.sehon.core.library.LibraryBook>): String {
+            val made = of.map { it to shiroikuma.sehon.core.library.BookFix.propose(it) }
+            val renamed = made.map { (b, m) -> b.name to shiroikuma.sehon.core.library.BookFix.name(b.name, m) }.filter { it.first != it.second }
+            val twice = renamed.groupingBy { it.second }.eachCount()
+            return "${of.size} books: renamed ${renamed.size}, of them to a name that is taken ${renamed.count { it.second in names || (twice[it.second] ?: 0) > 1 }}; " +
+                "an author found ${made.count { (b, m) -> shiroikuma.sehon.core.library.BookFix.nobody(b.named?.authors.orEmpty()) && !shiroikuma.sehon.core.library.BookFix.nobody(m.authors) }}; " +
+                "still nobody ${made.count { (_, m) -> shiroikuma.sehon.core.library.BookFix.nobody(m.authors) }}; several authors ${made.count { (b, m) -> shiroikuma.sehon.core.library.BookFix.nobody(b.named?.authors.orEmpty()) && m.authors.size > 1 }}; " +
+                "another year ${made.count { (b, m) -> b.named?.year != m.year }}; metadata to write ${made.count { (b, m) -> b.state == shiroikuma.sehon.core.library.Inner.READ && shiroikuma.sehon.core.library.BookFix.differs(b.inner, m) }}; " +
+                "in the template after ${renamed.count { shiroikuma.sehon.core.meta.NameParser.exact(it.second) }}"
+        }
+        println("Index fixes, author unknown: ${proposals(nobody)}")
+        println("Index fixes, name differs: ${proposals(differing)}")
         println("Index findings: $findings; clean=${books.count { shiroikuma.sehon.core.library.LibraryCheck.findings(it, variants).isEmpty() }} spellings=${variants.size} stored=${stored.length / 1024} KiB")
+    }
+
+    /**
+     * Every DjVu of the library, written anew with metadata into a scratch file: the metadata
+     * reads back, and every part that was there is there to the byte. "SEHON_DJVU_CHECK" names
+     * a program that opens a document with DjVuLibre itself — the second opinion; it is handed
+     * the file and the title, and says "title-as-given 1" and "errors 0" for a sound one.
+     */
+    @Test fun theLibrarysDjvus() {
+        val dir = directory("sehon.library.dir")
+        assumeTrue(dir != null)
+        val check = System.getProperty("sehon.djvu.check")?.let(::File)?.takeIf { it.canExecute() }
+        fun said(vararg a: String): String = ProcessBuilder(*a).redirectErrorStream(true).start().let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
+        fun sha(s: PdfFile, from: Long, n: Int): String {
+            val md = java.security.MessageDigest.getInstance("SHA-1")
+            var at = from
+            while (at < from + n) { val b = s.read(at, minOf(1 shl 20, (from + n - at).toInt())); md.update(b); at += b.size }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        val meta = BookMeta(title = "Proba ĚŠČ 題名", authors = listOf("Anna One", "Bořek Two"), tags = listOf("tag one", "心理学"), language = "eng", year = 2001, date = "2001", publisher = "Vzor")
+        val out = File.createTempFile("sehon", ".djvu")
+        var n = 0; var bad = 0; var had = 0; var shared = 0; var single = 0; var checked = 0
+        try {
+            dir!!.listFiles().orEmpty().filter { BookKind.of(it.name) == BookKind.DJVU }.sortedBy { it.length() }.forEach { f ->
+                n++
+                val problems = ArrayList<String>()
+                try {
+                    val before = PdfFile(f).use { s ->
+                        val d = shiroikuma.sehon.core.djvu.DjvuDoc(s)
+                        if (!d.bundle) single++
+                        if (d.parts.any { it.shared }) shared++
+                        val m = d.meta()
+                        if (m.title.isNotBlank() || m.authors.isNotEmpty()) had++
+                        d.parts.map { Triple(it.id, it.shared, sha(s, it.offset, it.size)) }
+                    }
+                    shiroikuma.sehon.core.djvu.DjvuDoc.write(f, out, meta, java.time.ZonedDateTime.now())
+                    PdfFile(out).use { s ->
+                        val d = shiroikuma.sehon.core.djvu.DjvuDoc(s)
+                        val m = d.meta()
+                        if (m.title != meta.title || m.authors != meta.authors || m.tags.toSet() != meta.tags.toSet() || m.year != 2001 || m.language != "eng" || m.publisher != "Vzor") problems.add("the metadata does not read back")
+                        if (!d.sound()) problems.add("a part does not end where the directory says")
+                        val after = d.parts.associate { it.id to sha(s, it.offset, it.size) }
+                        if (before.any { !it.second && after[it.first] != it.third }) problems.add("a part has changed")
+                    }
+                    if (check != null) {
+                        checked++
+                        val a = said(check.path, f.path).substringAfter("xmp").substringAfter(" | ")
+                        val whole = said(check.path, out.path, meta.title)
+                        if (a != whole.substringAfter("xmp").substringAfter(" | ")) problems.add("DjVuLibre sees other pages")
+                        if (!whole.contains("title-as-given 1") || whole.contains("xmp -1") || !whole.endsWith("errors 0")) problems.add("DjVuLibre does not read the metadata")
+                    }
+                } catch (e: Throwable) { problems.add(e.toString()) }
+                if (problems.isNotEmpty()) { bad++; println("DjVu $n (${f.length() / 1024}k): " + problems.joinToString("; ")) }
+            }
+        } finally { out.delete() }
+        println("DjVu: books $n, of one page $single, with shared annotations $shared, with a title or an author $had, opened by DjVuLibre $checked, problems $bad")
+        assertTrue(bad == 0)
     }
 }

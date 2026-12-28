@@ -11,6 +11,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipFile
 import shiroikuma.sehon.core.epub.EpubBook
+import shiroikuma.sehon.core.epub.EpubProblem
+import shiroikuma.sehon.core.epub.EpubTrouble
+import shiroikuma.sehon.core.input.BookKind
+import shiroikuma.sehon.core.input.Fb2ToEpub
+import shiroikuma.sehon.core.input.LitToEpub
+import shiroikuma.sehon.mobi.LibMobi
 import shiroikuma.sehon.core.epub.NormaliseOptions
 import shiroikuma.sehon.core.epub.Normaliser
 import shiroikuma.sehon.core.meta.BookMeta
@@ -26,7 +32,11 @@ import shiroikuma.sehon.diag.DiagKind
  */
 class Converted(val file: File, val report: ChangeReport, val dir: File, val pages: List<String>, val start: Int)
 
-/** The conversion of an EPUB as the app runs it: with the settings of "Converted books", in the app's cache. */
+/**
+ * The conversion of a book as the app runs it: with the settings of "Converted books", in the
+ * app's cache. A book that is no EPUB is made into a plain one first — a FictionBook and a
+ * Microsoft Reader book by the core, a Kindle book by libmobi — and then goes the same way.
+ */
 object Convert {
     /** A cover is made no larger than this, on its longer side. */
     private const val COVER_SIDE = 1600
@@ -36,15 +46,52 @@ object Convert {
 
     private val TAGS = Regex("<[^>]*>")
 
+    /** The kinds of book the app converts to an EPUB. */
+    val KINDS = setOf(BookKind.EPUB, BookKind.FB2, BookKind.FB2_ZIP, BookKind.MOBI, BookKind.AZW3, BookKind.LIT, BookKind.DOCX, BookKind.ODT, BookKind.RTF, BookKind.DOC, BookKind.HTMLZ, BookKind.HTML, BookKind.TXT)
+
+    /** The book in [source], of [kind], as a plain EPUB in [plain]: what the normaliser then works on. */
+    private fun plain(context: Context, source: File, kind: BookKind, plain: File) {
+        plain.delete()
+        val started = System.currentTimeMillis()
+        when (kind) {
+            BookKind.FB2, BookKind.FB2_ZIP -> Fb2ToEpub.convert(source, kind == BookKind.FB2_ZIP, plain)
+            BookKind.LIT -> LitToEpub.convert(source, plain)
+            BookKind.DOCX, BookKind.ODT, BookKind.RTF, BookKind.DOC -> shiroikuma.sehon.core.input.OfficeToEpub.convert(kind, source, plain)
+            BookKind.HTML, BookKind.HTMLZ -> shiroikuma.sehon.core.input.HtmlToEpub.convert(source, kind == BookKind.HTMLZ, plain)
+            BookKind.TXT -> shiroikuma.sehon.core.input.TextToEpub.convert(source, plain)
+            BookKind.MOBI, BookKind.AZW3 -> when (val code = LibMobi.convert(source.path, plain.path)) {
+                LibMobi.OK -> Unit
+                LibMobi.LOCKED -> throw EpubProblem(EpubTrouble.DRM_KINDLE, "the book is locked")
+                else -> throw java.io.IOException(when (code) { LibMobi.NO_FILE -> "the file cannot be opened"; LibMobi.NO_BOOK -> "the file is no Kindle book that can be read"; LibMobi.NO_TEXT -> "the text of the book cannot be read"; else -> "the book could not be written (libmobi $code)" })
+            }
+            else -> throw java.io.IOException("a ${kind.label} is not converted yet")
+        }
+        Diag.note(context, DiagKind.CONVERSION, "made plain: kind=${kind.label} bytes=${source.length()} → ${plain.length()} in ${System.currentTimeMillis() - started} ms")
+    }
+
     /**
-     * Converts the EPUB in [source] with [meta]; [cover] is a new cover as a JPEG, null to keep
-     * the book's own. The source is only read. A locked book ends in an
+     * Converts the book in [source], of [kind], with [meta]; [cover] is a new cover as a JPEG,
+     * null to keep the book's own. The source is only read. A locked book ends in an
      * [shiroikuma.sehon.core.epub.EpubProblem].
      */
-    fun run(context: Context, source: File, meta: BookMeta, cover: ByteArray?): Converted {
-        val out = File(File(context.cacheDir, "outgoing").apply { mkdirs() }, "converted.epub")
+    fun run(context: Context, source: File, kind: BookKind, meta: BookMeta, cover: ByteArray?): Converted {
+        val (out, report) = make(context, source, kind, meta, cover)
+        return unpacked(context, out, report)
+    }
+
+    /** The conversion alone, without the preview: the book as an EPUB in the app's cache, and what was changed. A run of many books uses it. */
+    fun make(context: Context, source: File, kind: BookKind, meta: BookMeta, cover: ByteArray?): Pair<File, ChangeReport> {
+        val work = File(context.cacheDir, "outgoing").apply { mkdirs() }
+        val out = File(work, "converted.epub")
         out.delete()
-        val report = Normaliser.run(
+        val plain = File(work, "plain.epub")
+        val from = if (kind == BookKind.EPUB) source else plain.also { plain(context, source, kind, it) }
+        val report = try { normalise(context, from, out, meta, cover) } finally { plain.delete() }
+        return out to report
+    }
+
+    private fun normalise(context: Context, source: File, out: File, meta: BookMeta, cover: ByteArray?): ChangeReport =
+        Normaliser.run(
             source, out, meta,
             NormaliseOptions(
                 lineHeight = Settings.value(SetNumber.LINE_HEIGHT) / 100.0, gap = Settings.value(SetNumber.PARAGRAPH_GAP) / 100.0, indent = Settings.value(SetNumber.INDENT) / 100.0,
@@ -52,6 +99,8 @@ object Convert {
                 cover = cover, flatten = ::flatten, note = { Diag.note(context, DiagKind.CONVERSION, it) },
             ),
         )
+
+    private fun unpacked(context: Context, out: File, report: ChangeReport): Converted {
         // The book is unpacked for the preview: a page is shown from a file, with the pictures and sheets it names beside it.
         val dir = File(context.cacheDir, "preview")
         dir.deleteRecursively()
@@ -87,8 +136,17 @@ object Convert {
         File(source.parentFile, "sk-preview-$index.html").apply { writeText(shown) }
     }.getOrNull()
 
-    /** The cover the EPUB in [file] names, as it lies in the book; null where it names none. */
-    fun ownCover(file: File): ByteArray? = runCatching { EpubBook(file).use { book -> book.coverItem?.let { book.bytes(it.path) } } }.getOrNull()
+    /**
+     * The cover the book in [file], of [kind], names, as it lies in the book; null where it names
+     * none. A book that is no EPUB is made into a plain one for it, which is thrown away.
+     */
+    fun ownCover(context: Context, file: File, kind: BookKind): ByteArray? = runCatching {
+        if (kind == BookKind.EPUB) return@runCatching coverOf(file)
+        val plain = File(File(context.cacheDir, "outgoing").apply { mkdirs() }, "cover-plain.epub")
+        try { plain(context, file, kind, plain); coverOf(plain) } finally { plain.delete() }
+    }.getOrNull()
+
+    private fun coverOf(epub: File): ByteArray? = EpubBook(epub).use { book -> book.coverItem?.let { book.bytes(it.path) } }
 
     /**
      * The picture at [uri] as a cover: turned upright, no larger than it needs to be, on white

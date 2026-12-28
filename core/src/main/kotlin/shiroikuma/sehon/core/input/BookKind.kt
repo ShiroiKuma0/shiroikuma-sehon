@@ -8,6 +8,7 @@ import java.util.Locale
  */
 enum class BookKind(val label: String, private val endings: List<String>, private val types: List<String>) {
     PDF("PDF", listOf(".pdf"), listOf("application/pdf")),
+    DJVU("DjVu", listOf(".djvu", ".djv"), listOf("image/vnd.djvu", "image/x-djvu", "image/x.djvu", "image/djvu")),
     EPUB("EPUB", listOf(".epub"), listOf("application/epub+zip")),
     FB2_ZIP("FB2.ZIP", listOf(".fb2.zip", ".fbz"), listOf("application/x-zip-compressed-fb2")),
     FB2("FB2", listOf(".fb2"), listOf("application/x-fictionbook+xml", "application/x-fictionbook", "text/fb2+xml")),
@@ -23,7 +24,10 @@ enum class BookKind(val label: String, private val endings: List<String>, privat
     TXT("TXT", listOf(".txt"), listOf("text/plain"));
 
     /** The extension of what the app saves for this kind. */
-    val output: String get() = if (this == PDF) "pdf" else "epub"
+    val output: String get() = when (this) { PDF -> "pdf"; DJVU -> "djvu"; else -> "epub" }
+
+    /** A book of pages, which stay as they are: its metadata alone is written. */
+    val keeps: Boolean get() = this == PDF || this == DJVU
 
     companion object {
         /**

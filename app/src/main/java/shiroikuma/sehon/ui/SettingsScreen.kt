@@ -221,4 +221,5 @@ private fun LookupSection() {
     ToggleRow(stringResource(R.string.set_lookup_open_library), Settings.on(SetFlag.LOOKUP_OPEN_LIBRARY), description = stringResource(R.string.set_lookup_open_library_note), icon = Icons.Rounded.TravelExplore, tint = SkRole.ICON_CALL) { Settings.set(SetFlag.LOOKUP_OPEN_LIBRARY, it) }
     ToggleRow(stringResource(R.string.set_lookup_dnb), Settings.on(SetFlag.LOOKUP_DNB), description = stringResource(R.string.set_lookup_dnb_note), icon = Icons.Rounded.TravelExplore, tint = SkRole.ICON_CALL) { Settings.set(SetFlag.LOOKUP_DNB, it) }
     ToggleRow(stringResource(R.string.set_lookup_ndl), Settings.on(SetFlag.LOOKUP_NDL), description = stringResource(R.string.set_lookup_ndl_note), icon = Icons.Rounded.TravelExplore, tint = SkRole.ICON_CALL) { Settings.set(SetFlag.LOOKUP_NDL, it) }
+    ToggleRow(stringResource(R.string.set_lookup_openbd), Settings.on(SetFlag.LOOKUP_OPENBD), description = stringResource(R.string.set_lookup_openbd_note), icon = Icons.Rounded.TravelExplore, tint = SkRole.ICON_CALL) { Settings.set(SetFlag.LOOKUP_OPENBD, it) }
 }

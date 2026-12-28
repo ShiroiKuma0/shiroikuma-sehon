@@ -3,9 +3,10 @@
 ## What this is
 
 An own Android app, not a fork: what desktop Calibre did for 白い熊’s bought ebooks, done on the
-phone. A PDF gets its metadata edited and is saved under the templated name. Any other ebook
-(EPUB, FB2/FB2.ZIP, MOBI/AZW3, LIT, DOCX/RTF/TXT/HTML) gets its metadata edited, is converted to a
-normalised EPUB, and is saved under the templated name — ready for 白い熊 書籍閲覧.
+phone. A PDF or a DjVu gets its metadata edited and is saved under the templated name. Any other
+ebook (EPUB, FB2/FB2.ZIP, MOBI/AZW3, LIT, DOCX/ODT/RTF/DOC, HTML/HTMLZ, TXT) gets its metadata
+edited, is converted to a normalised EPUB, and is saved under the templated name — ready for
+白い熊 書籍閲覧.
 
 - Label `白い熊 製本`, UI page `白い熊 製本 UI`, app ID and namespace `shiroikuma.sehon`.
 - Kotlin, Jetpack Compose, `minSdk 26`, `arm64-v8a`. Two modules (below).
@@ -54,8 +55,9 @@ stages are in.
 
 ## Where things live
 
-- `core/` — module `:core`, **pure Kotlin/JVM, no Android imports**. Everything that touches a
-  book’s bytes: packages `meta`, `pdf`, `epub`, `css`, `xhtml`, `input`, `drm`, `lookup`,
+- `core/` — module `:core`, **pure Kotlin/JVM, no Android imports** (the LIT reader and
+  the office converters, taken from 白い熊 読書, are Java). Everything that touches a
+  book’s bytes: packages `meta`, `pdf`, `djvu`, `epub`, `css`, `xhtml`, `input`, `drm`, `lookup`,
   `report` under `shiroikuma.sehon.core` (plan 3.3). Unit-tested on the PC.
 - `app/` — module `:app`, `shiroikuma.sehon`: `sk` (the look, carried from 白い熊 走査), `diag`,
   `ui` (the screens of plan 10.4), `work`, `store`, storage access, the libmobi bridge.
@@ -86,6 +88,13 @@ stages are in.
 - **The converter strips; it never writes yellow and never uses `!important`.** The reader
   supplies the colours and the page margins. (The preview lays the theme’s colours over a
   copy of a page, as the reader does; that copy is no part of the book.)
+- **The title of the publication keeps its article in front; only the file name moves it to
+  the end** (白い熊, 2026-12-28: “Only the filename should be modified into ‘Art of war, the’,
+  the title of the publications must stay ‘The art of war’.”). The form’s title field and
+  what is written into the book are `FileName.title(meta)`; the name and the sort entry
+  (`calibre:title_sort`) are `FileName.nameTitle(meta)`. A title that comes in the name’s form
+  — from a library name, or from metadata an earlier build wrote — is set upright when the
+  book is opened (`TitleForm.articleFirst`, `Prefill`).
 - **The text of a book is never rewritten** — no letter, no punctuation, no soft hyphen. The
   normaliser counts the letters and the dead links before and after (`ChangeReport.textKept`,
   `brokenBefore`/`brokenAfter`); a change that makes them differ on a real book is a bug.
@@ -113,9 +122,35 @@ stages are in.
   holds. Converting a library book anew is stage 7.7 of the plan.
 - **The Library tab** lists the Library directory from its file names (`store/LibraryIndex.kt`,
   `core/…/library`); “Read metadata” opens each PDF and EPUB once and keeps the metadata it
-  carries in the app’s own file `library-index.tsv`. **The tab changes no file, and there is no
-  bulk edit** (白い熊, 2026-12-27: “if it's wrong we'll fix it individually.”): a book is set
-  right one by one, in the form. What a file carries is called its **metadata**, never “inside”.
+  carries in the app’s own file `library-index.tsv`. **Edits and renames in bulk are done where they make sense** (白い熊, 2026-12-28:
+  “There is no no-bulk-edit rule. We need bulk-edits and renames where they make sense - all
+  through Shosekietsuran.”): a rename goes through the reader, always; what is written into a
+  file leaves its name and everything the reader keeps for it alone. Each bulk run shows a page
+  first — one line a book with what changes in bold, all switched on — and writes only what is
+  left on. So far: “Rename”, “Add tags” (PDFs; the tags alone, `PdfWriter.update(tagsOnly)`),
+  “Fix” and the deletion of marked books (`LibraryIndex.delete`), which asks with every name.
+  **“Fix”** (白い熊, 2026-12-28: “a bulk rename dialog where we can also click individual lines
+  and fix the metadata”) sets name and metadata of the books shown or marked right together:
+  `core/…/library/BookFix.kt` proposes, a tap on a line edits the proposal, and the run
+  (`LibraryIndex.fix`) writes the metadata under the old name first, then asks the reader to
+  rename. The chip “Author unknown” (`Finding.NOBODY`) finds the names with a stand-in author.
+  **A book whose author is still unknown is never proposed** (白い熊, 2026-12-28: “definitely
+  never propose to ‘Fix’ with author ‘Unknown’”): its line is off until 白い熊 edits it, sets an
+  author for all lines (“Set for all”), or switches it on to fix the rest alone; a stand-in is
+  never written into a file (`BookFix.merged`). The app proposes no series or publisher as an
+  author (白い熊: “Leave to me.”). “Spellings — N” on that page sets one form for an author
+  written in several ways (`LibraryCheck.spellings`): forms with the same words in another
+  order are joined by themselves, forms that differ by a word or an initial — two people,
+  perhaps — only where 白い熊 picks one. What 白い熊 書籍閲覧 would refuse to rename
+  (`core/…/library/ReaderNames.kt`; plan 4.5.10.2) is off on both pages and says why, but can
+  be switched on: the reader is the judge. The check goes by the reader’s build as it is
+  installed (`LibraryIndex.readerBuild`): from `1.0.62+024` on (version code 660054) it reads
+  DjVu and takes “#” and “?” in a name (plan 4.5.10.4).
+  A run over many PDFs appends to each file where it lies (`core/…/pdf/PdfAppend.kt`): no
+  listing of the directory, no copy, the file cut back to its old length where the writing
+  fails. A listing of the Library directory takes seconds — nothing done per book may list it;
+  an address comes from the kept list (`LibraryIndex.uri`).
+  What a file carries is called its **metadata**, never “inside”.
 - **A pill or a chip is never cut** (白い熊, 2026-12-27: “All pills must show their full text, or
   be given a shorter name that fits - or flash the full text on long-hold.”): its name fits, or
   wraps onto a second line inside it; a long hold flashes what it is for.
@@ -126,12 +161,20 @@ stages are in.
   nothing without its “OK”; it never touches the reader’s `renames.jsonl`. **A run of renames
   shows “old ⇒ new” for every file first**, each with a switch (白い熊, 2026-12-27: “I want to see
   an xxxxx => XXXXXXX confirmation screen … before these are passed on to Shosekietsuran.”).
-  Only what is plainly a slip is proposed (`core/…/meta/NameFix.kt`).
+  Only what is plainly a slip is proposed (`core/…/meta/NameFix.kt`): a bracket not closed, a
+  language’s code behind the number, and a title that begins with its article (白い熊,
+  2026-12-28: “I thought we'll have a mass rename tool (through Shoseki...) to fix these names
+  first.”). The question is a page, one line a book, all switched on (白い熊, 2026-12-28). The dialog “The name has changed” also offers
+  “Keep the old name”: the metadata goes into the file, and nothing is renamed.
 - **A book’s name is never gone from the Library directory.** A book is written under a
   temporary name that begins with a dot and ends in “`.sehon-part`”, and gets its name when
   complete. A book that is there already under that name is never deleted to make room: the new
   bytes are written into the file where it lies (`store/Output.kt`). A reader scan that found
   the name missing would delete everything it keeps for the book.
+- **No file is written into without a word** (白い熊, 2026-12-28: “So it overwrites the file
+  without warning? Wrong.”). A book opened again from one of the two directories and saved
+  there under its own name is that very file: the form says so (the File block, the pill “Save
+  into this file”), and the save asks first (`into` in `ui/BookFormScreen.kt`).
 - **An edit that changes a library book’s name** writes the metadata into the file under its
   old name first, then asks the reader to rename it (白い熊, 2026-12-27: “first save the metadata
   into the old file, then rename, there should be no loss.”).
@@ -139,12 +182,71 @@ stages are in.
   “can't we keep old data, and have a re-read button?”): the list and the files’ addresses are
   kept (`library-index.tsv`, `library-addresses.tsv`); what the app saves or has renamed is
   entered as it happens.
+- **The lookup** is `core/…/lookup` (`Isbn`, `Json`, `Lookup`: Open Library, the Deutsche
+  Nationalbibliothek over SRU with MARC21, NDL Search over OpenSearch, openBD by ISBN alone) and
+  `ui/LookupDialog.kt`. It sends the ISBN, or the title and the first author, and nothing
+  else; what comes back is shown field by field and goes into the form only where 白い熊
+  switches it on. Live trials are made with well-known public books alone, never with a book
+  of the library. `LookupTest` runs on made-up answers, without the network.
+- **Several books at once** are `store/Batch.kt` and `ui/BatchScreen.kt`: files shared
+  together (`SEND_MULTIPLE`) or picked together. The run saves each book as the form would —
+  a kept kind with its metadata, the others through `Convert.make` — never over a name that
+  is there, and never a conversion that loses a letter or breaks a link.
+- **A long run** — the batch, the repair — stands behind `work/RunService.kt` (`Runs`): a
+  foreground service of the app’s own, type `dataSync`, with a notice and “Stop”, and a wake lock
+  held for the length of the run (白い熊, 2026-12-28: “Do 3.1.-3.3.”). No WorkManager (it would
+  bring a database, a boot receiver and permissions to strip). The work is done by the run itself; the service only holds the app in the
+  foreground. While `Runs.on`, the form does not convert or save: both work in the same
+  place of the cache.
+- **Library repair** (`LibraryIndex.repair`, “Repair” in `ui/LibraryList.kt`): the index
+  keeps, for an EPUB, the size of its largest page and whether the app made it
+  (`LibraryBook.largest`, `made`; a line of an earlier build has neither and the book is read
+  once more). `Finding.OVERSIZED` is a page over `LibraryCheck.OVERSIZE` (500 KB). A repair
+  copies the original into the backup directory first — which must lie outside the library,
+  and where nothing is written over —, makes the book anew with the metadata it carries, and
+  writes it into the file where it lies, only where every letter is kept and no link broken.
+  `RealEpubsTest.theLibrarysOversizedBooksAreRepaired` does the same on the PC
+  (`SEHON_REPAIR_COUNT` says how many).
 - **The lookup is the only thing that uses the network**, and only on a tap. No key, no account,
   no contact details in the User-Agent. Whatever permission a library adds beyond `INTERNET`,
-  `POST_NOTIFICATIONS` and the batch’s foreground service is removed in the manifest; check with
+  `POST_NOTIFICATIONS`, the batch’s foreground service (`FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_DATA_SYNC`) and `WAKE_LOCK` is removed in the manifest; check with
   `aapt2 dump permissions` after every change of dependencies. AndroidX Core’s own
   `shiroikuma.sehon.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is no such permission: the app
   declares it for itself, at signature level, and it grants nothing.
 - **DRM is detected and refused with an explanation; nothing is circumvented.**
+- **A book that is no EPUB is made into a plain one first, then normalised like any EPUB**
+  (`store/Convert.kt`; the kinds are `Convert.KINDS`): a FictionBook by
+  `core/…/input/Fb2ToEpub.kt` — a file per section, the notes body as `epub:type="footnote"`,
+  no letter changed —, a Microsoft Reader book by `input/LitToEpub.kt` over the Java reader in
+  `core/src/main/java/…/input/lit`, a Kindle book by libmobi (`app/src/main/cpp`,
+  `mobi/LibMobi.kt`; NDK 25.1.8937393, CMake 3.22.1). **libmobi is built without its
+  decryption** — no `USE_ENCRYPTION`, no `encryption.c` — and a locked book is refused before
+  it is read; a LIT keyed to its owner is refused, the sealed kind, whose key lies in the file,
+  is opened (plan 6.17). `:core:test` converts the samples’ FB2 and LIT;
+  `SEHON_KINDLE_EPUBS` names a directory of EPUBs the bridge made on the PC (the command
+  stands at the head of `sehon_mobi.c`), which the same test then normalises.
+- **Office documents, pages and texts** go the same way (`Convert.KINDS` now holds every kind
+  that is not kept): DOCX, ODT, RTF and DOC by `input/OfficeToEpub.kt` over the Java
+  converters in `core/src/main/java/…/input/office` (from 白い熊 読書; `Office.java` stands
+  for what they needed of that app), HTML and HTMLZ by `input/HtmlToEpub.kt`, TXT by
+  `input/TextToEpub.kt`; the last two write through `input/PlainEpub.kt` and find an
+  encoding that is not named with `input/TextCharset.kt`. **A document locked with a password
+  is refused** (`EpubTrouble.PASSWORD`). The converters read XML with `org.xmlpull.v1`: on
+  the phone that is Android’s own parser, so `:core` has kXML as `compileOnly` and for its
+  tests alone — **the app carries no XML parser**. `SEHON_DOCUMENTS` names a directory of
+  documents for `:core:test` to convert (one book made into every kind with Calibre and
+  LibreOffice; the library holds one DOC and nothing else of these kinds).
+- **A DjVu is kept, like a PDF** (`BookKind.keeps`): its metadata alone is written
+  (`core/…/djvu`: `DjvuDoc`, `DjvuAnno`, and the coder `Bzz`/`Zp` after DjVuLibre). The
+  metadata goes into the annotations the whole document shares — `(metadata …)` and XMP in
+  the part “`shared_anno.iff`”, where DjVuLibre and 白い熊 書籍閲覧 read it; a document without
+  that part gets one, at the second place of the directory. **No page is touched and no
+  `INCL` is added to one**: every part but that one is copied byte for byte, and only the
+  directory is written anew. A result is read back before it takes the book’s place
+  (`Output.saveDjvu`). An indirect document is refused. `SEHON_DJVU_CHECK` names a program
+  that opens a result with DjVuLibre as a second opinion (its source is
+  `.scratch/djvu-check.c`); `RealBooksTest.theLibrarysDjvus` runs every DjVu of
+  `library.dir` through the writer.
 - Nothing is copied from 白い熊 書籍閲覧 (AGPL). Parts taken from 白い熊 読書 (GPL-3.0, libmobi
   LGPL-3+) keep their licence headers and are listed in `licenses/NOTICE.txt`.

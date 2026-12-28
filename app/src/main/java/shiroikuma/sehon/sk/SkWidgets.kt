@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -187,11 +188,16 @@ fun SkDialog(
     wide: Boolean = false,
     warns: Boolean = false,
     pinned: (@Composable ColumnScope.() -> Unit)? = null,
+    page: Boolean = false,
     buttons: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = !wide)) {
-        SkDialogPanel(Modifier.then(if (wide) Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp) else Modifier), title, icon, iconTint, buttons, warns, pinned, content)
+    // [page]: a dialog the size of the page, for a long list that is leafed through; its buttons stay at the foot.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = !wide && !page)) {
+        SkDialogPanel(
+            Modifier.then(if (page) Modifier.fillMaxSize().padding(6.dp) else if (wide) Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp) else Modifier),
+            title, icon, iconTint, buttons, warns, pinned, page, content,
+        )
     }
 }
 
@@ -206,6 +212,7 @@ fun SkDialogPanel(
     buttons: @Composable RowScope.() -> Unit,
     warns: Boolean = false,
     pinned: (@Composable ColumnScope.() -> Unit)? = null,
+    page: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // A dialog that reports a failure lends the warning's red to its frame and title.
@@ -216,7 +223,7 @@ fun SkDialogPanel(
     Column(
         modifier.fillMaxWidth().clip(shape).background(SkUi.color(SkRole.DIALOG_GROUND))
             .then(if (frame.value > 0f) Modifier.border(frame, edge, shape) else Modifier)
-            .padding(20.dp),
+            .padding(if (page) 14.dp else 20.dp),
     ) {
         if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +243,7 @@ fun SkDialogPanel(
         ) {
             // What is pinned stays in sight above the part that scrolls.
             pinned?.invoke(this@Column)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+            Column(Modifier.weight(1f, fill = page).verticalScroll(rememberScrollState())) { content() }
         }
         Spacer(Modifier.height(16.dp))
         // Pills wrap under each other when a translation makes them too wide for one line.

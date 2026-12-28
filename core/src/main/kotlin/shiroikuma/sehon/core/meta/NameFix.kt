@@ -4,7 +4,9 @@ import shiroikuma.sehon.core.input.BookKind
 
 /**
  * The correction of a name that is nearly in the library's form: what its file should be called.
- * Only what is plainly a slip is corrected; the rest of the name stays to the letter.
+ * Only what is plainly a slip is corrected; the rest of the name stays to the letter. A title
+ * that begins with its article is such a slip too: the name carries the article at the title's
+ * end ([FileName.nameTitle]).
  */
 object NameFix {
     /** The name's head with ` -- `, the numbers in their brackets, what follows them, and ` (year) tags`. */
@@ -13,11 +15,41 @@ object NameFix {
     private val UNCLOSED = Regex("\\[([^\\[\\]]*)\\[")
     private val LAST = Regex("\\[[^\\[\\]]*\\]$")
 
+    /** A name as it should be. [sure] is false where the change may be none: an English title that begins with "A" or "An", which may be a letter or a word of the title and no article. */
+    class Fix(val name: String, val sure: Boolean)
+
     /**
      * The name [name] should have; null where there is nothing to correct, or nothing the app
-     * can be sure of. [table] gives each language's number.
+     * can be sure of. [table] gives each language's number; with [articleLast] a title's leading
+     * article is moved to its end, as the form does when it makes a name.
      */
-    fun proposal(name: String, table: Map<String, String> = LanguageCodes.DEFAULTS): String? {
+    fun fix(name: String, table: Map<String, String> = LanguageCodes.DEFAULTS, articleLast: Boolean = true): Fix? {
+        val slips = slips(name, table)
+        val moved = if (articleLast) article(slips ?: name, table) else null
+        return Fix(moved?.first ?: slips ?: return null, moved?.second ?: true)
+    }
+
+    /** The name of [fix] alone. */
+    fun proposal(name: String, table: Map<String, String> = LanguageCodes.DEFAULTS, articleLast: Boolean = true): String? = fix(name, table, articleLast)?.name
+
+    /**
+     * [name] with the leading article of its title at the title's end, and whether that is sure;
+     * null where the title has none in front, by the language the name's number says. The title
+     * is made as the form makes it from a name: "The harbour - a tale" is "Harbour, the; A tale".
+     */
+    private fun article(name: String, table: Map<String, String>): Pair<String, Boolean>? {
+        val named = NameParser.template(name, table) ?: return null
+        if (named.title.isEmpty() || !name.startsWith(named.title + " (")) return null
+        val titled = Prefill.split(BookMeta(title = named.title, language = named.language))
+        if (TitleForm.articleLast(titled.title, named.language) == titled.title) return null
+        val fixed = FileName.clean(FileName.nameTitle(titled)) + name.substring(named.title.length)
+        if (fixed == name || fixed.toByteArray().size > FileName.LIMIT) return null
+        val word = titled.title.substringBefore(' ').lowercase()
+        return fixed to (word != "a" && word != "an")
+    }
+
+    /** [name] without its slips in the numbers: a bracket that was not closed, a language's code behind the number. */
+    private fun slips(name: String, table: Map<String, String>): String? {
         val stem = BookKind.stem(name)
         val m = PARTS.matchEntire(stem) ?: return null
         val head = m.groupValues[1]

@@ -21,8 +21,10 @@ object OpfMeta {
     }.getOrNull()
 
     /** What the EPUB in [source] says of itself; null for one without a package file. Throws for a file that is no archive. */
-    fun read(source: PdfSource): BookMeta? {
-        val zip = ZipReader(source)
+    fun read(source: PdfSource): BookMeta? = read(ZipReader(source))
+
+    /** What the EPUB opened as [zip] says of itself; null for one without a package file. */
+    fun read(zip: ZipReader): BookMeta? {
         val container = zip.read("META-INF/container.xml")?.decodeToString()
         val path = container?.let { ROOT.find(it)?.groupValues?.get(1) }?.let { p -> p.takeIf { it in zip.names } ?: runCatching { java.net.URLDecoder.decode(p, "UTF-8") }.getOrNull() }
         val entry = path?.takeIf { it in zip.names } ?: zip.names.firstOrNull { it.endsWith(".opf", ignoreCase = true) }

@@ -21,14 +21,20 @@ object Prefill {
     private val JUNK_AUTHOR = Regex("(?i)^(unknown|unknown author|anonymous|calibre|administrator|admin|user|owner|author|null|none|-+)$")
     private val WORD_PREFIX = Regex("(?i)^microsoft word - ")
     private val SUBTITLE = Regex("^(.{2,}?)(?:: | – | — | - )(.{2,})$")
+    /** A title as the app writes it, in a name and in the metadata: the subtitle follows a semicolon. */
+    private val NAMED = Regex("^(.{2,}?); (.{2,})$")
 
     /**
      * The book in [file] (null where it could not be read), named [name], of [kind]. [knownTags]
      * are the tags of the library: a subject of the file becomes a tag only when it is one of them.
      * [sentence] and [article] are the two switches of the title's form ([TitleForm]); a name of
-     * the library's own form is never reshaped. [capitalised] are the words the book's own text
-     * writes with a capital in mid-sentence, where the text was read: only then does the title
-     * lose capitals.
+     * the library's own form is not put into sentence case anew. [capitalised] are the words the
+     * book's own text writes with a capital in mid-sentence, where the text was read: only then
+     * does the title lose capitals.
+     *
+     * What comes back is the title of the publication, with its article in front. A name of the
+     * library carries the title in its own form, the article at the end: where the file says
+     * the same title, the file's wording is taken; otherwise the name's, set upright.
      */
     fun of(
         file: File?, name: String, kind: BookKind, table: Map<String, String> = LanguageCodes.DEFAULTS, knownTags: Set<String> = emptySet(),
@@ -36,16 +42,28 @@ object Prefill {
     ): BookMeta {
         val own = file?.let { embedded(it, kind) }?.let { clean(it, knownTags) } ?: BookMeta()
         NameParser.template(name, table)?.let { named ->
+            val language = named.language.ifEmpty { own.language }
+            val authors = named.authors.ifEmpty { own.authors }
+            val said = split(own.copy(language = language))
+            val titled = when {
+                named.title.isEmpty() -> said
+                said.title.isNotEmpty() && key(FileName.nameTitle(said)) == key(named.title) -> said
+                else -> split(BookMeta(title = named.title, language = language))
+            }
+            val title = if (article) TitleForm.articleFirst(titled.title, language, sentence, capitalised, authors) else titled.title
             return own.copy(
-                title = named.title.ifEmpty { own.title }, subtitle = if (named.title.isEmpty()) own.subtitle else "", authors = named.authors.ifEmpty { own.authors }, tags = named.tags,
-                language = named.language.ifEmpty { own.language }, year = named.year ?: own.year, date = if (named.year != null && named.year != own.year) named.year.toString() else own.date,
+                title = title, subtitle = titled.subtitle, authors = authors, tags = named.tags,
+                language = language, year = named.year ?: own.year, date = if (named.year != null && named.year != own.year) named.year.toString() else own.date,
             )
         }
         val named = NameParser.loose(name)
         val filled = own.copy(title = own.title.ifEmpty { named.title }, authors = own.authors.ifEmpty { named.authors })
         // Where the text of the book was not read, the words keep their capitals, and only the article moves.
-        return TitleForm.propose(if (filled.subtitle.isNotEmpty()) filled else split(filled), sentence, article, capitalised)
+        return TitleForm.propose(split(filled), sentence, article, capitalised)
     }
+
+    /** [text] for comparing two wordings of one title: its letters and digits, folded. */
+    private fun key(text: String): String = Vocabulary.fold(text).filter { it.isLetterOrDigit() }
 
     /** What the file says of itself; null for a kind that says nothing, or a file that cannot be read. */
     fun embedded(file: File, kind: BookKind): BookMeta? = when (kind) {
@@ -53,7 +71,10 @@ object Prefill {
         BookKind.FB2 -> Fb2Meta.read(file, zipped = false)
         BookKind.FB2_ZIP -> Fb2Meta.read(file, zipped = true)
         BookKind.MOBI, BookKind.AZW3 -> MobiMeta.read(file)
+        BookKind.LIT -> shiroikuma.sehon.core.input.LitToEpub.meta(file)
+        BookKind.HTML, BookKind.HTMLZ -> shiroikuma.sehon.core.input.HtmlToEpub.meta(file, kind == BookKind.HTMLZ)
         BookKind.PDF -> PdfMeta.read(file)
+        BookKind.DJVU -> shiroikuma.sehon.core.djvu.DjvuDoc.read(file)
         else -> null
     }
 
@@ -85,9 +106,13 @@ object Prefill {
         }
     }
 
-    /** [meta] with what stands after ": " or a dash in its title moved into the subtitle. */
+    /**
+     * [meta] with what stands after "; " — the app's own form — or after ": " or a dash in its
+     * title moved into the subtitle. A book that has a subtitle of its own is left as it is.
+     */
     internal fun split(meta: BookMeta): BookMeta {
-        val m = SUBTITLE.matchEntire(meta.title) ?: return meta
+        if (meta.subtitle.isNotEmpty()) return meta
+        val m = NAMED.matchEntire(meta.title) ?: SUBTITLE.matchEntire(meta.title) ?: return meta
         return meta.copy(title = m.groupValues[1].trim(), subtitle = m.groupValues[2].trim())
     }
 }

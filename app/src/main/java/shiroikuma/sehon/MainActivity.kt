@@ -29,6 +29,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -93,7 +94,12 @@ class MainActivity : ComponentActivity() {
                 var uiFrom by rememberSaveable { mutableStateOf("home") }
                 // A book that came in is shown in its form, wherever the app stands.
                 val opened = Incoming.book
+                // Home is as it was left when the form, the settings or the UI page give way to it again: the tab, the search, the chips and the place in the list.
+                val kept = rememberSaveableStateHolder()
                 LaunchedEffect(opened) { if (opened != null) screen = "form" else if (screen == "form") screen = "home" }
+                // Several books that came in together are shown as a batch.
+                val batch = shiroikuma.sehon.store.Batch.open
+                LaunchedEffect(batch) { if (batch) screen = "batch" else if (screen == "batch") screen = "home" }
                 // The system draws its bars' marks light or dark; which one is read off the role behind them.
                 SideEffect {
                     window.setBackgroundDrawable(ColorDrawable(SkUi.argb(SkRole.GROUND)))
@@ -107,7 +113,8 @@ class MainActivity : ComponentActivity() {
                                 "ui" -> SkUiScreen(onBack = { screen = uiFrom }, onOpenAppSettings = { settingsFrom = "ui"; screen = "settings" })
                                 "settings" -> SettingsScreen(onBack = { screen = settingsFrom })
                                 "form" -> if (opened != null) BookFormScreen(opened, onBack = { Incoming.clear() })
-                                else -> HomeScreen(onOpenSettings = { settingsFrom = "home"; screen = "settings" }, onOpenUi = { uiFrom = "home"; screen = "ui" })
+                                "batch" -> shiroikuma.sehon.ui.BatchScreen()
+                                else -> kept.SaveableStateProvider("home") { HomeScreen(onOpenSettings = { settingsFrom = "home"; screen = "settings" }, onOpenUi = { uiFrom = "home"; screen = "ui" }) }
                             }
                         }
                         // The keyboard, where it is up, takes the place of the navigation bar's strip.

@@ -229,10 +229,15 @@ object Normaliser {
             // Writing.
             val out = LinkedHashMap<String, String>()
             pages.values.forEach { p -> render(p).forEachIndexed { k, text -> out[p.names[k]] = text } }
-            val textAfter = out.values.sumOf { letters(Doc(it)) } - repeated
-            val after = out.mapValues { (_, text) -> Doc(text) }
-            val idsAfter = after.mapValues { (_, d) -> HashSet<String>().apply { d.tokens.forEachIndexed { i, t -> if (t.kind == Kind.OPEN) { d.attr(i, "id")?.let(::add); if (t.name == "a") d.attr(i, "name")?.let(::add) } } } }
-            val brokenAfter = after.entries.sumOf { (path, d) -> broken(d, Paths.dir(path), path) { to, fragment -> idsAfter[to]?.let { fragment == null || fragment in it || Paths.decode(fragment) in it } ?: (book.entry(to) != null) } }
+            // What came out is read once more, one file at a time: a large book's files are never all held in pieces at once.
+            var textAfter = -repeated
+            val idsAfter = HashMap<String, Set<String>>()
+            out.forEach { (path, text) ->
+                val d = Doc(text)
+                textAfter += letters(d)
+                idsAfter[path] = HashSet<String>().apply { d.tokens.forEachIndexed { i, t -> if (t.kind == Kind.OPEN) { d.attr(i, "id")?.let(::add); if (t.name == "a") d.attr(i, "name")?.let(::add) } } }
+            }
+            val brokenAfter = out.entries.sumOf { (path, text) -> broken(Doc(text), Paths.dir(path), path) { to, fragment -> idsAfter[to]?.let { fragment == null || fragment in it || Paths.decode(fragment) in it } ?: (book.entry(to) != null) } }
             val limitBytes = o.limit
             val sizes = out.values.map { Doc.utf8(it) }
 
@@ -426,6 +431,9 @@ object Normaliser {
                         if (i >= foreign) open(p, i)
                         if (!t.empty && (t.name == "svg" || t.name == "math" || t.name.startsWith("svg:") || t.name.startsWith("m:") || t.name.startsWith("mml:"))) foreign = maxOf(foreign, d.end[i])
                     }
+                    // The end tag of an element that has no content — "<hr> </hr>", or a "</col>" that stands behind the rows of its table —
+                    // closes nothing once the element is written closed.
+                    Kind.CLOSE -> if (i >= foreign && t.name in Doc.VOID) d.replace(i, "")
                     else -> Unit
                 }
             }
@@ -482,13 +490,8 @@ object Normaliser {
             if (name == "div" && !t.empty && d.body in 0 until i && paragraph(d, i)) { tg()["class"] = (d.attr(i, "class").orEmpty().trim() + " " + PARAGRAPH).trim(); paragraphs++ }
             if (name in Doc.VOID) {
                 // An element that has no content is written closed, as XML wants it.
-                // Its end tag, where the book wrote one — right behind it, or behind some space ("<hr> </hr>") — goes: it would close nothing any more.
-                if (!t.empty) {
-                    tg().empty = true
-                    var j = i + 1
-                    while (j < d.tokens.size && (d.tokens[j].kind == Kind.TEXT || d.tokens[j].kind == Kind.COMMENT)) j++
-                    if (j < d.tokens.size && d.tokens[j].kind == Kind.CLOSE && d.tokens[j].name == name) d.replace(j, "")
-                }
+                // Its end tag, where the book wrote one, goes in [edit]: it would close nothing any more.
+                if (!t.empty) tg().empty = true
             } else if (t.empty && ':' !in name && name != "head") {
                 // An empty element written closed is an open one to a reader that takes the book for HTML: it gets its end tag.
                 tg().empty = false

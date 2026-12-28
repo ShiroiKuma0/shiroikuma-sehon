@@ -10,3 +10,57 @@ It is built with these libraries, each under the Apache License, Version 2.0
 - Kotlin standard library and kotlinx.coroutines
 
 Every part taken from another project is listed here, with its licence, when it comes in.
+
+Parts taken from other projects
+-------------------------------
+
+1. The reader of Microsoft Reader books (.lit)
+   core/src/main/java/shiroikuma/sehon/core/input/lit/
+   Taken from 白い熊 読書 (shiroikuma-doksho, GPL-3.0), package com.foobnix.ext.lit, where it
+   was written after these models:
+   - calibre's ebooks/lit/reader.py, maps and LZX use (Kovid Goyal and others, GPL-3.0);
+   - libmspack's lzxd.c (Stuart Caie, LGPL-2.1), ported to Java in LzxDecoder.java;
+   - Richard Outerbridge's d3des (public domain), with the S-boxes of Microsoft Reader as
+     ConvertLIT (Dan A. Jackson, GPL-2.0-or-later) gives them, in LitCrypto.java.
+   Here under GPL-3.0-or-later, as the whole app.
+   A book keyed to its owner is refused. The sealed kind, whose key lies in the file itself,
+   is opened, as calibre opens it.
+
+2. libmobi 0.12
+   app/src/main/cpp/libmobi/
+   Copyright (c) 2014-2022 Bartek Fabiszewski, http://www.fabiszewski.net
+   Licensed under the GNU Lesser General Public License, version 3 or any later version
+   (LGPL-3.0.txt beside this file, with GPL-3.0.txt).
+   The sources are as 白い熊 読書 carries them (Builder/jni/libmobi-0.12/src), unchanged, less
+   three files: encryption.c, sha1.c and randombytes.c. The library is built without
+   USE_ENCRYPTION, so it holds no decryption; a locked book is refused.
+   app/src/main/cpp/sehon_mobi.c, the bridge, follows create_epub() of libmobi's
+   tools/mobitool.c (Copyright (c) 2020 Bartek Fabiszewski, LGPL-3.0-or-later).
+   The library is built as libsehonmobi.so from the sources in this repository; whoever wants
+   another libmobi in the app replaces that directory and builds.
+
+3. miniz 1.15
+   app/src/main/cpp/libmobi/miniz.c, miniz.h — part of libmobi's sources.
+   Rich Geldreich; public domain (the "unlicense" statement at the end of miniz.c).
+
+4. The coder of DjVu's packed texts (the ZP-coder and BZZ)
+   core/src/main/kotlin/shiroikuma/sehon/core/djvu/Zp.kt, Bzz.kt
+   Written in Kotlin after DjVuLibre 3.5.28, libdjvu/ZPCodec.cpp and libdjvu/BSByteStream.cpp,
+   BSEncodeByteStream.cpp, whose table of probabilities stands in Zp.kt as it is there.
+   Copyright (c) 2002 Leon Bottou and Yann Le Cun; Copyright (c) 2001 AT&T;
+   Copyright (c) 1999-2001 LizardTech, Inc.
+   DjVuLibre is licensed under the GNU General Public License, version 2 or any later version;
+   here under GPL-3.0-or-later, as the whole app.
+   The app reads and writes a DjVu document's metadata with it — the annotations and the
+   directory of a bundled document. No page is decoded, and none is written anew.
+
+5. The converters of office documents (.docx, .odt, .rtf, .doc)
+   core/src/main/java/shiroikuma/sehon/core/input/office/
+   Taken from 白い熊 読書 (shiroikuma-doksho, GPL-3.0), package com.foobnix.ext.office, where
+   they were written for that app. Here under GPL-3.0-or-later, as the whole app.
+   Changed here: the package; the app's own log, cancel flag and XML parser factory are
+   replaced by Office.java; the grey of a table's frame is left out of the sheet, so that the
+   frame takes the colour of the text. Office.java is new.
+   They read XML with the platform's own pull parser (org.xmlpull.v1, part of Android). The
+   app carries no parser of its own; the tests on the PC run with kXML 2.3.0 (BSD-style
+   licence), which is no part of what is built.

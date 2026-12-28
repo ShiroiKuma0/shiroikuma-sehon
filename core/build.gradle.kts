@@ -18,6 +18,10 @@ java {
 }
 
 dependencies {
+    // The XML pull parser the office converters read with. On the phone it is Android's own, so the
+    // app carries none; the tests on the PC run with kXML.
+    compileOnly("net.sf.kxml:kxml2:2.3.0")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
     testImplementation(libs.junit)
 }
 
@@ -37,6 +41,10 @@ tasks.withType<Test>().configureEach {
     System.getenv("SEHON_EPUB_OUT")?.let { systemProperty("sehon.epub.out", it) }
     System.getenv("SEHON_EPUB_COUNT")?.let { systemProperty("sehon.epub.count", it) }
     System.getenv("SEHON_EPUB_NOTES")?.let { systemProperty("sehon.epub.notes", it) }
+    System.getenv("SEHON_KINDLE_EPUBS")?.let { systemProperty("sehon.kindle.epubs", it) }
+    System.getenv("SEHON_DJVU_CHECK")?.let { systemProperty("sehon.djvu.check", it) }
+    System.getenv("SEHON_DOCUMENTS")?.let { systemProperty("sehon.documents", it) }
+    System.getenv("SEHON_REPAIR_COUNT")?.let { systemProperty("sehon.repair.count", it) }
     maxHeapSize = "2g"
     testLogging { showStandardStreams = true }
 }

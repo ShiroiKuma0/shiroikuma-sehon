@@ -10,7 +10,7 @@ import shiroikuma.sehon.core.xhtml.Entities
 import shiroikuma.sehon.core.xhtml.Kind
 
 /** Why an EPUB is not worked on. */
-enum class EpubTrouble { NOT_AN_EPUB, DRM_ADOBE, DRM_LCP, DRM_APPLE, DRM_OTHER }
+enum class EpubTrouble { NOT_AN_EPUB, DRM_ADOBE, DRM_LCP, DRM_APPLE, DRM_OTHER, DRM_LIT, DRM_KINDLE, PASSWORD }
 
 class EpubProblem(val trouble: EpubTrouble, message: String) : Exception(message)
 

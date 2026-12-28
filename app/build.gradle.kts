@@ -42,6 +42,14 @@ android {
         // The phone is arm64, and the file name says so.
         ndk { abiFilters += "arm64-v8a" }
     }
+    // The Kindle bridge: libmobi and its glue (src/main/cpp).
+    ndkVersion = "25.1.8937393"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     signingConfigs {
         if (useKeystoreProperties) {

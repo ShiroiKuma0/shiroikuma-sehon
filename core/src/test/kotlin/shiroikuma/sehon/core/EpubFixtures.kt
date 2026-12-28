@@ -74,6 +74,7 @@ $body
 <hr/>
 <hr class="rule"> </hr>
 <p>A line<br></br>and the next.</p>
+<table><col width="10"> </col><col width="20"><tr><td>A cell</td></tr></col></table>
 <p id="n1"><a href="#r1">1</a> The note itself, short enough.</p>""")
         val part = large / 3
         val two = chapter("Two", buildString {

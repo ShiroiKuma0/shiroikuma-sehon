@@ -166,7 +166,7 @@ class NormaliserTest {
             book.items.forEach { assertNotNull(it.path, book.entry(it.path)) }
         }
         val read = OpfMeta.read(out)!!
-        assertEquals("A new title, With more", read.title)
+        assertEquals("A new title; With more", read.title)
         assertEquals(meta.authors, read.authors)
         assertEquals(meta.tags, read.tags)
         assertEquals("eng", read.language)
@@ -209,6 +209,17 @@ class NormaliserTest {
         }
     }
 
+    @Test fun aPieceTakenOutLeavesNothingBehind() {
+        val doc = Doc("<p><a id=\"x\"/>text</p>")
+        val a = doc.tokens.indexOfFirst { it.kind == Kind.OPEN && it.name == "a" }
+        doc.tag(a).empty = false
+        doc.append(a, "</a>")
+        assertEquals("<p><a id=\"x\"></a>text</p>", StringBuilder().also { doc.render(0, doc.tokens.size, it) }.toString())
+        doc.replace(a, "")
+        assertEquals("<p>text</p>", StringBuilder().also { doc.render(0, doc.tokens.size, it) }.toString())
+        assertEquals("<p>text</p>".length, doc.bytes(0, doc.tokens.size))
+    }
+
     @Test fun aNewCoverTakesThePlaceOfTheOld() {
         val cover = byteArrayOf(-1, -40, -1, -32, 1, 2, 3, 4, 5, -1, -39)
         val source = EpubFixtures.book(dir.newFile("c.epub"), 20_000)
@@ -233,7 +244,7 @@ class NormaliserTest {
             a.entries().asSequence().filter { it.name != "OEBPS/content.opf" }.forEach { e -> assertTrue(e.name, a.getInputStream(e).use { it.readBytes() }.contentEquals(b.getInputStream(b.getEntry(e.name)).use { it.readBytes() })) }
         } }
         val read = OpfMeta.read(out)!!
-        assertEquals("A new title, With more", read.title)
+        assertEquals("A new title; With more", read.title)
         assertEquals(meta.authors, read.authors)
         assertEquals(meta.tags, read.tags)
         assertTrue(entries(out).getValue("OEBPS/content.opf").contains("version=\"2.0\""))

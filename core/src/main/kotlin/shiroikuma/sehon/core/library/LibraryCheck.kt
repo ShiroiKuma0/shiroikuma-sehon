@@ -7,6 +7,8 @@ import shiroikuma.sehon.core.meta.Vocabulary
 enum class Finding {
     /** The name is not what the file's metadata would give: the title or the authors differ, or the name has a part the library's form does not have. */
     DIFFERS,
+    /** The name names nobody as the author: none, or "Unknown" — a stand-in from the time the file came into the library. */
+    NOBODY,
     /** Tags of the name are missing in the file's metadata. */
     TAGS,
     /** An author of the book is written in more than one way across the library. */
@@ -19,6 +21,8 @@ enum class Finding {
     UNREADABLE,
     /** The name has nothing of the library's form. */
     LOOSE,
+    /** An EPUB that holds a page too large to turn well: over [LibraryCheck.OVERSIZE] bytes. */
+    OVERSIZED,
 }
 
 /**
@@ -27,7 +31,10 @@ enum class Finding {
  */
 object LibraryCheck {
     private val ARTICLES = setOf("the", "a", "an", "der", "die", "das", "ein", "eine")
-    private val NOBODY = setOf("unknown", "unknown author", "neznamy", "anonymous")
+    internal val NOBODY = setOf("unknown", "unknown author", "neznamy", "anonymous")
+
+    /** A page of an EPUB above this many bytes makes the book worth a repair. */
+    const val OVERSIZE = 500L * 1024
 
     /** The words of [text], folded: lower case, no accents, letters and digits only. */
     private fun words(text: String): List<String> = Vocabulary.fold(text).map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
@@ -72,6 +79,7 @@ object LibraryCheck {
         if (named == null) out.add(Finding.LOOSE)
         // A name read only in part differs from what the form would give, whatever the file says.
         if (named != null && !book.exact) out.add(Finding.DIFFERS)
+        if (named != null && BookFix.nobody(named.authors)) out.add(Finding.NOBODY)
         if (named != null && named.authors.any { it in variants }) out.add(Finding.VARIANT)
         when (book.state) {
             Inner.UNREADABLE -> out.add(Finding.UNREADABLE)
@@ -79,6 +87,7 @@ object LibraryCheck {
             else -> Unit
         }
         if (book.restricted) out.add(Finding.RESTRICTED)
+        if (book.largest > OVERSIZE) out.add(Finding.OVERSIZED)
         val inner = book.inner
         if (named != null && inner != null && book.state == Inner.READ) {
             val people = authors(named)
@@ -88,6 +97,52 @@ object LibraryCheck {
             if (named.tags.any { Vocabulary.fold(it) !in has }) out.add(Finding.TAGS)
         }
         return out
+    }
+
+    /** The tags of the book's name that the metadata of its file lacks, as the name writes them; none where the file was not read, or the name has no form. */
+    fun missingTags(book: LibraryBook): List<String> {
+        val named = book.named ?: return emptyList()
+        val inner = book.inner?.takeIf { book.state == Inner.READ } ?: return emptyList()
+        return missing(named.tags, inner.tags)
+    }
+
+    /** Those of [wanted] that [has] lacks, case and accents aside. */
+    fun missing(wanted: List<String>, has: List<String>): List<String> {
+        val there = has.map(Vocabulary::fold).toSet()
+        return wanted.map { it.trim() }.filter { it.isNotEmpty() && Vocabulary.fold(it) !in there }.distinct()
+    }
+
+    /**
+     * One author as the names of the library write them: the [forms] with the number of books
+     * of each, the most used first, and [standard] — for every form that is plainly the same
+     * name as another (the words in another order, a comma, other accents or capitals, other
+     * dots and spaces), the one form they are all to be written as. A form that differs by an
+     * initial or a word ("Ann Example", "Ann B. Example") may be another person: it has no
+     * entry there, and stays as it is until 白い熊 says they are one.
+     */
+    class Spelling(val forms: List<Pair<String, Int>>, val standard: Map<String, String>)
+
+    /** Whether [form] is written as a name stands in a file name: no comma, not all capitals, no stray dot at its end. */
+    private fun clean(form: String): Boolean {
+        val letters = form.filter { it.isLetter() }
+        val last = form.trim().substringAfterLast(' ')
+        return ',' !in form && ';' !in form && !(letters.length >= 4 && letters.all { it.isUpperCase() }) && !(last.endsWith('.') && last.length > 4)
+    }
+
+    /** The authors written in more than one way across [books], each with its forms; in the order of the alphabet. */
+    fun spellings(books: Collection<LibraryBook>): List<Spelling> {
+        val byKey = HashMap<String, HashMap<String, Int>>()
+        books.forEach { b -> b.named?.authors?.forEach { a -> val k = authorKey(a); if (k.isNotEmpty() && k !in NOBODY) byKey.getOrPut(k) { HashMap() }.merge(a, 1, Int::plus) } }
+        return byKey.values.filter { it.size > 1 }.map { counted ->
+            val forms = counted.entries.map { it.key to it.value }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+            val standard = HashMap<String, String>()
+            // The same words, initials included, are the same name whatever their order.
+            forms.groupBy { words(it.first).sorted().joinToString(" ") }.values.filter { it.size > 1 }.forEach { same ->
+                val best = same.maxWith(compareBy<Pair<String, Int>>({ clean(it.first) }, { it.second }, { f -> f.first.count { it.code > 127 } }, { -it.first.length }))
+                same.forEach { standard[it.first] = best.first }
+            }
+            Spelling(forms, standard)
+        }.sortedBy { Vocabulary.fold(it.forms[0].first) }
     }
 
     /** The authors, as the names write them, that are written in more than one way across [books]. */

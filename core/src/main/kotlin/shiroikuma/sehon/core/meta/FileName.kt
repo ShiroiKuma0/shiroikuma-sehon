@@ -7,6 +7,10 @@ package shiroikuma.sehon.core.meta
  *
  * Authors are joined with " & ", tags with ", " in code-point order. The name is final at the
  * first save: renaming a file of the library loses its reading position in the reader.
+ *
+ * The name carries the title in a form of its own: a leading English or German article stands
+ * at its end, "Art of war, the". The title of the publication — in the form, and in the
+ * metadata the book carries — keeps it in front: "The art of war".
  */
 object FileName {
     /** What stands before the language's number, in a new install. */
@@ -20,22 +24,28 @@ object FileName {
 
     fun of(
         meta: BookMeta, extension: String, prefix: String = DEFAULT_PREFIX,
-        table: Map<String, String> = LanguageCodes.DEFAULTS, otherwise: String = LanguageCodes.OTHERWISE,
+        table: Map<String, String> = LanguageCodes.DEFAULTS, otherwise: String = LanguageCodes.OTHERWISE, articleLast: Boolean = true,
     ): String {
         val authors = meta.authors.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" & ")
         val tags = meta.tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedWith(CODE_POINTS).joinToString(", ")
         val number = LanguageCodes.number(meta.language, table, otherwise)
-        val stem = (title(meta) + " (" + authors + ") -- " + prefix + "[" + number + "] (" + (meta.year?.toString() ?: "") + ") " + tags).trim()
+        val stem = (nameTitle(meta, articleLast) + " (" + authors + ") -- " + prefix + "[" + number + "] (" + (meta.year?.toString() ?: "") + ") " + tags).trim()
         return shorten(clean(stem), "." + clean(extension.trim().lowercase()))
     }
 
-    /** A title that ends with its article, moved there from its start: "Quiet harbour at dusk, the". */
-    private val ARTICLE_LAST = Regex(", (?:the|a|an|der|die|das|ein|eine)$", RegexOption.IGNORE_CASE)
+    /**
+     * The title as the file name carries it — and the sort entry of the metadata: a leading
+     * article at its end ([articleLast], by the book's language), then the subtitle after "; ":
+     * "Collection, the; 12 short walks".
+     */
+    fun nameTitle(meta: BookMeta, articleLast: Boolean = true): String =
+        title(if (articleLast) meta.copy(title = TitleForm.articleLast(meta.title.trim(), meta.language)) else meta)
 
     /**
-     * The title as the file name carries it: the title, and after ", " the subtitle with a capital
-     * first letter — a ": " there would become "_ " in the name. After a title that ends with its
-     * article the subtitle follows a "; ": "Collection, the; 12 short walks".
+     * The title of the publication in one line, as the metadata carries it: the title as it
+     * stands, and after "; " the subtitle with a capital first letter — "Title; Subtitle"
+     * (白い熊, 2026-12-28: "The rule was meant as 'Title; Subtitle'. That's what 'mind the
+     * semicolon' means.").
      */
     fun title(meta: BookMeta): String {
         val title = meta.title.trim()
@@ -43,7 +53,7 @@ object FileName {
         return when {
             subtitle.isEmpty() -> title
             title.isEmpty() -> subtitle
-            else -> title.trimEnd(',', ':', ';', '.', ' ', '–', '—', '-').let { it + (if (ARTICLE_LAST.containsMatchIn(it)) "; " else ", ") + subtitle }
+            else -> title.trimEnd(',', ':', ';', '.', ' ', '–', '—', '-') + "; " + subtitle
         }
     }
 
