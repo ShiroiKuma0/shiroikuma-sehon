@@ -6,6 +6,8 @@
 
 **A bookbinder for bought ebooks, on the phone, in black and yellow: the metadata set, the file named by a template, and every book that is not a PDF made into one clean EPUB.**
 
+**📥 Latest release: [`0.0.0+015`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
+
 </div>
 
 ---
@@ -62,8 +64,10 @@ readable on black; no text file over the limit (55 kB), each entry of the conten
 of a file; notes marked so that the reader shows them where they are called; the package as
 version 3 with both tables of contents. The text itself is never rewritten — its letters are
 counted before and after. A preview shows a page of the result and the list of what was
-changed; only then is the book saved, into the Library or the Export directory. The cover can
-be the book’s own or a picture from the phone. An EPUB opened again from one of the two
+changed; only then is the book saved, into the Library or the Export directory. The cover
+stands in the form: the book’s own, or a picture from the phone chosen with a tap on it
+(since `0.0.0+014`). A written book is read back before it is handed on, and its package is
+valid XML to a strict program such as Calibre (since `0.0.0+015`). An EPUB opened again from one of the two
 directories gets its metadata alone, and every other byte of it stays. A locked EPUB is
 refused with the kind of lock named; nothing is circumvented.
 
