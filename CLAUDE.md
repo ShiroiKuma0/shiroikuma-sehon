@@ -35,6 +35,8 @@ stages are in.
   counter. We’ll switch to own-versioning proposal after first publish only.”). No version step
   is proposed until then. **From the first “/p” on, the own-versioning skill applies: the step is
   proposed and confirmed before every build.**
+- **The first “/p” was `0.0.0+015` on 2026-12-28.** So from now on no build starts before the
+  version step is proposed in the form of the own-versioning skill and 白い熊 has answered.
 - No stage of the plan moves the version by itself.
 - `gradle.properties` holds `APP_VERSION`, `BUILD_NUMBER` (the `+NNN` of the next build, back to 0
   whenever `APP_VERSION` rises) and `FORK_VERSION_CODE` (one higher per build, never reset).
