@@ -386,7 +386,7 @@ fun FilterShareBar(states: List<FilterState>, chosen: String?, onChoose: (String
 
 /** A filter chip, or a token in the row (with ✕). Outlined, never filled; on = thick, bold, glow. */
 @Composable
-fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null, closable: Boolean = false) {
+fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null, closable: Boolean = false, onLongClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(50)
     val accent = SkUi.color(SkRole.FILTER_ON)
     val frame = when {
@@ -396,7 +396,8 @@ fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, mo
     }
     Row(
         modifier.heightIn(min = chipHeight).glow(color, on, chipHeight / 2, glowStrength).clip(shape).border(BorderStroke(if (on) thick else thin, frame), shape)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp),
+            .then(if (onLongClick == null) Modifier.clickable(onClick = onClick) else Modifier.combinedClickable(onLongClick = onLongClick, onClick = onClick))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -405,7 +406,8 @@ fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, mo
         }
         Text(
             label, color = if (on) color else SkUi.color(SkRole.LIST_PRIMARY), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-            fontSize = (SkUi.size(SkSize.LABEL_SIZE) - 2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp),
+            // A label is never cut: one too long for the row goes on in a second line, inside the chip.
+            fontSize = (SkUi.size(SkSize.LABEL_SIZE) - 2).sp, modifier = Modifier.weight(1f, fill = false),
         )
         if (count != null) {
             Spacer(Modifier.width(8.dp))

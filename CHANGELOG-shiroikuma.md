@@ -1,5 +1,207 @@
 # 白い熊 製本 — changelog
 
+## 0.0.0+015 — 2026-12-28
+
+### 白い熊 製本
+
+- **Fixed: a book of version 3 came out with a package file that was no XML.** Its entries of
+  the form `<meta property="…">value</meta>` lost their value and their end tag, and the
+  author the book named stayed beside the one of the form. A strict program could not read
+  the package at all: Calibre showed such a book without a cover and without its text files,
+  although every file was in it. The package file and the NCX are now read as XML, where a
+  `meta` has content; a page is read as HTML as before. This held for a converted book and
+  for one whose metadata alone was written.
+- **Fixed: `<hr> </hr>` and `<br> </br>`** — an end tag that stood behind some space was left
+  alone when the element was written closed, and the page was no XML any more.
+- A link with space around it (a tab before the file’s name) is taken without the space.
+- The new contents no longer name a picture as a landmark; a page it is, or nothing.
+- A sheet of which nothing was kept is no longer an empty file.
+- **The tests read every result as a strict program does**: the package file, both tables of
+  contents and — where the book’s pages were XML before — every page must be XML after. The
+  results were also put through Calibre’s own book checker: it reports nothing in a converted
+  sample that it does not report in the source.
+
+## 0.0.0+014 — 2026-12-28
+
+### 白い熊 製本
+
+- **Fixed: “The conversion failed — invalid block type”.** In `0.0.0+013` the pictures of a book
+  were packed quickly and its texts tightly. On Android the change of the packing level between
+  two files gave packed data that could not be unpacked again — one picture of a book was
+  enough; the PC’s compression library does not show it. Every file is now packed at one and
+  the same level.
+- **A written book is read back before it is handed on.** Every file of it is unpacked again
+  and compared with what was put in — for a converted book and for one whose metadata alone
+  is written. A book that does not read back is not saved, and the app says so.
+- **The cover stands in the form**, under “File”, for an EPUB: the book’s own, or the picture
+  chosen in its place. A tap on it opens the phone’s pictures, as the pill “Choose a picture”
+  beneath it does; “Book’s own” takes the choice back. The pill “Cover” at the bottom and its
+  dialog are gone.
+
+## 0.0.0+013 — 2026-12-28
+
+### 白い熊 製本
+
+- **EPUBs are converted.** An EPUB that is opened, shared to the app or opened with it gets the
+  main pill “Convert”. The book is made into an EPUB that reads well in 白い熊 書籍閲覧 on a black
+  page, shown in a preview, and saved from there into the Library or the Export directory.
+  Nothing is saved before one of the two pills is tapped, and the source is only read.
+- **What the conversion does.** The base text loses its font, size, colour, margins, indent and
+  line height; headings, boxes, quotations and a chapter’s first letter keep their fonts — the
+  first letter loses only its float. Backgrounds, fixed line heights, justified text,
+  “`!important`” and fixed layout go everywhere. A black or grey colour is removed; a colour
+  the book chose keeps its hue and is lightened until it reads on black; a box that lost its
+  background gets a thin frame. Fixed sizes become shares of the base text’s size. Font files
+  that nothing names any more are dropped.
+- **No text file larger than the limit** (55 kB unless set otherwise). A file is cut first where
+  the contents lead to, so that every entry opens a file at its start, then by size between
+  blocks — inside wrappers, between the rows of a table, and behind line breaks where a text
+  has no paragraphs. A single paragraph larger than the limit stays whole, and the report
+  says so. Every link is led to the file its place came out in.
+- **Notes are marked for the reader**: a note’s call and the note get `epub:type="noteref"` and
+  `footnote`, so that 白い熊 書籍閲覧 shows the note where it is called.
+- **The contents.** The book gets a new “`nav.xhtml`” and “`toc.ncx`”, as version 3. A book
+  without contents gets them from its headings; a long flat list gets a second level where the
+  headings show one.
+- **The text is never rewritten.** The letters of the book are counted before and after, and
+  the links that lead nowhere too; the preview warns where either differs.
+- **The preview** shows a page of the converted book on the app’s ground and in its text
+  colour, with a step to the file before and after, and under “Changes” the list of what was
+  changed: files before and after, the largest file, fonts, colours, backgrounds, notes,
+  contents, cover, size, and the two checks.
+- **The cover** of an EPUB can be set: “Cover” shows the one the book carries and takes a
+  picture from the phone in its place. The picture is turned upright, made no larger than a
+  cover needs, and goes into the book as a JPEG.
+- **An EPUB opened again from the Library or the Export directory gets its metadata alone.**
+  Only the package file is written anew — and the cover, where one was chosen; every other
+  byte of the book stays, so that the reader’s place in it holds. Converting such a book anew
+  is not offered yet.
+- **A locked EPUB is refused** with the kind of lock named — Adobe DRM, Readium LCP, Apple’s
+  FairPlay, other encryption — and nothing is done about the lock. Fonts that are merely
+  obfuscated are no lock.
+- **The title of an EPUB is proposed in sentence case** where the setting is on: the book’s
+  own text says which words are names and keep their capital.
+- **“Books made”** shows for a conversion what it changed, in a line.
+- The metadata written into an EPUB is what the form holds, in the vocabulary Calibre uses:
+  one title, each author with role and sort form, each tag a subject, the language, the date,
+  the publisher, the ISBN, the series both ways, the description; everything else the book
+  says of itself is kept as it was.
+- Converting FB2, MOBI, AZW3, LIT and the other kinds, and the lookup, come with later builds.
+
+## 0.0.0+012 — 2026-12-27
+
+### 白い熊 製本
+
+- **The library’s list is kept and shown at once.** The directory is no longer listed every
+  time the Library tab opens: the list and the files’ addresses are kept between sessions, and
+  a book the app saves or has renamed is entered as it happens. The directory is listed by
+  itself only where no list is kept yet, or after another directory was chosen; otherwise on
+  the new pill “List the directory again”, which says, held, when the list shown was made.
+- **A book saved again under its own name is written into the file where it lies.** Until now
+  the old file was deleted and the new one then given its name, so that the name was gone from
+  the directory for a moment — in which a scan of 白い熊 書籍閲覧 would have deleted what it keeps
+  for the book. The complete book is still written beside it first, under a name that begins
+  with a dot; should the writing fail halfway, that copy is kept and named in the message.
+- **A library book saved again under its own name is no longer asked about**: it is the file
+  that was opened.
+- **An edit that changes a library book’s name goes through the reader.** “Save and rename”
+  writes the metadata into the file under its old name and then has 白い熊 書籍閲覧 rename it,
+  which carries the book’s place, highlights and notes over. “Remove the old file” is gone
+  from the Library; “Keep both” stays. Where the reader does not rename the file, the message
+  says why, and the book keeps its old name with its new metadata.
+- **A note in the form of a library book**: close it in the reader before saving.
+
+## 0.0.0+011 — 2026-12-27
+
+### 白い熊 製本
+
+- **“Rename” in the Library tab.** The app proposes a new name where a file name has a plain
+  slip: a language code behind the number gives that language’s number (“`[007],jpn`” becomes
+  “`[227]`”), and a bracket that was not closed is closed (“`[06[607]`” becomes “`[06][607]`”).
+  Nothing else of a name is changed.
+- **Every change is shown first, as “old ⇒ new”**, with the part that changes set off and a
+  switch on each line; “All” and “None” set them together. A new name that is taken cannot be
+  chosen. Only what is left switched on is passed on.
+- **白い熊 書籍閲覧 does the renaming** (from its build `1.0.62+021`), so that a book keeps its
+  reading position, bookmarks, highlights, notes, shelves and tags. This app renames no file
+  itself: without the reader’s “OK” a name stays as it is.
+- **A report after the run**: per file, whether it was renamed and what the reader carried
+  over — or why not: the book is open in the reader, the name is taken, the reader does not
+  answer, and so on. The run has the progress window with “Cancel” and “Hide”.
+
+## 0.0.0+010 — 2026-12-27
+
+### 白い熊 製本
+
+- **A file name is read as far as it can be.** A part the template does not have — a second
+  language behind the number, as “`[007],jpn`” — is passed over, and a name without its title
+  still gives its authors, year and tags. Such a book now shows in the Library list with what
+  its name says, its tags and authors are offered in the form, and its form is filled in from
+  the name.
+- **The chip is “File name differs from the metadata”**: it holds the books whose title or
+  authors are not those of the file’s metadata, and — before any book has been read — the
+  names of which a part was passed over. “File name not in the template” is left for names
+  that have nothing of the template.
+- **The warning before a library book is saved under a new name** now says what the reader
+  does once the old file is gone: it deletes the book’s position, bookmarks, highlights,
+  notes, shelves and tags.
+
+## 0.0.0+009 — 2026-12-27
+
+### 白い熊 製本
+
+- **The list has the screen.** “Open a book”, its note and the two pills above the tabs scroll
+  away with the list, and so do the chips and the pills of the Library tab; the title, the tabs
+  and the search field stay in place. Pulled down past its top, the list brings them back.
+- **No chip and no pill is cut any more.** A name too long for the row goes on in a second
+  line inside the chip or pill; the chip’s fixed width is gone.
+- **Clearer names in the Library tab**: “Metadata differs from the name”, “Tags missing in the
+  metadata”, “Author: several spellings”, “File name not in the template”, and “Read metadata —
+  8859 unread”. What a file carries is called its metadata throughout, no longer “inside”.
+- **A long hold says what a chip or a pill is for.**
+- **“Read metadata” asks before it starts** and says there what it does; the note under the
+  pills is gone.
+- **Listing the directory shows as a line in the tab**, no longer as a window: the window, with
+  the count, the book’s name and the time, is for “Read metadata” alone.
+- **“Write the names’ data” is removed**, with everything behind it: the app changes no book
+  of the library in bulk. A book is set right one by one, in its form. The stored list of an
+  earlier build is not taken over; the directory is listed again.
+
+## 0.0.0+008 — 2026-12-27
+
+### 白い熊 製本
+
+- **A progress window for the library’s long runs** — listing the directory, “Read metadata”
+  and “Write the names’ data”: what is being done, the count “done / all” with a bar, the name
+  of the book it is at, and the time so far. “Cancel” stops the run; “Hide” closes the window
+  and lets the run go on, and “Show progress” in the tab brings the window back.
+- **Listing the directory can be called off**, also while the system has not yet handed out
+  its list; until it has, the window says that it is waiting and counts the seconds. A listing
+  that was called off or failed is started again with “List the directory”.
+- The diagnostics record how long the system took for its list.
+
+## 0.0.0+007 — 2026-12-27
+
+### 白い熊 製本
+
+- **The Library tab lists the library.** Every book of the Library directory is shown from its
+  file name — title, authors, year, tags — as soon as the tab opens; no book is opened for
+  that. The search field narrows by words, the share bar by PDF, EPUB and other kinds, and the
+  tab shows the number of books. A tap opens a book for editing.
+- **The form’s tags and authors come from the library itself** once it has been listed; the
+  list that comes with the app stands in until then.
+- **“Read metadata”** opens every PDF and EPUB and reads what the file says inside — a few
+  places of each file, not the book. It can be stopped and goes on where it left off; a file
+  that has not changed is not read twice.
+- **What is worth a look**, as chips with counts: title or authors differ inside, tags missing
+  inside, an author written in several ways, restricted by its maker, password or DRM, cannot
+  be read, name not in the library’s form. A book’s line shows what the file says inside where
+  that is not what the name says.
+- **“Write the names’ data”** writes the title, authors, tags, language and year of the name
+  into the PDFs shown in which they are missing or different, after a question. No file is
+  renamed; the update is appended to the file where it lies, and a file whose update does not
+  read back is cut back to what it was. EPUBs are not written to yet.
+
 ## 0.0.0+006 — 2026-12-27
 
 ### 白い熊 製本

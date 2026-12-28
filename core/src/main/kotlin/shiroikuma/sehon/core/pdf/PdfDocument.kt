@@ -6,7 +6,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.util.zip.Inflater
 
-/** The bytes of a PDF, read at any place. */
+/** The bytes of a file, read at any place: a PDF, and an archive too. */
 interface PdfSource {
     val length: Long
 
@@ -29,6 +29,23 @@ class PdfFile(file: File) : PdfSource, Closeable {
     }
 
     override fun close() = raf.close()
+}
+
+/** A file read through a channel, which the caller opens and closes: how a file of a directory the system hands out is read. */
+class PdfChannel(private val channel: java.nio.channels.FileChannel) : PdfSource {
+    override val length: Long = channel.size()
+
+    override fun read(position: Long, count: Int): ByteArray {
+        if (position < 0 || position >= length || count <= 0) return ByteArray(0)
+        val buffer = java.nio.ByteBuffer.allocate(minOf(count.toLong(), length - position).toInt())
+        var at = position
+        while (buffer.hasRemaining()) {
+            val got = channel.read(buffer, at)
+            if (got <= 0) break
+            at += got
+        }
+        return if (buffer.hasRemaining()) buffer.array().copyOf(buffer.position()) else buffer.array()
+    }
 }
 
 /** A PDF with [tail] appended to it: what the file will be once the update is written. */

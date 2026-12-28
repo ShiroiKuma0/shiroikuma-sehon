@@ -7,6 +7,7 @@ import shiroikuma.sehon.diag.Diag
 import shiroikuma.sehon.sk.SkLanguage
 import shiroikuma.sehon.sk.SkUi
 import shiroikuma.sehon.store.Library
+import shiroikuma.sehon.store.LibraryIndex
 import shiroikuma.sehon.store.MadeBooks
 import shiroikuma.sehon.store.Settings
 
@@ -21,6 +22,7 @@ class SehonApp : Application() {
         Settings.init(this)
         MadeBooks.init(this)
         Library.init(this)
+        LibraryIndex.init(this)
         Diag.init(this)
         // Asserted at every start: the system forgets the per-app language over a sideloaded update.
         SkLanguage.reassert(this)

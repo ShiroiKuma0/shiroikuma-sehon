@@ -100,4 +100,33 @@ class RealBooksTest {
         println("PDFs refused as damaged, by reason: $reasons")
         assertTrue((counts["crashed"] ?: 0) == 0)
     }
+
+    /** The whole library read as the index reads it: how long it takes, and what is found. Counts only. */
+    @Test fun theLibrarysIndex() {
+        val files = directory("sehon.library.dir")?.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
+        assumeTrue(files.isNotEmpty())
+        val started = System.currentTimeMillis()
+        val books = files.map { file ->
+            val book = shiroikuma.sehon.core.library.LibraryBook.of(file.name, file.length(), file.lastModified(), shiroikuma.sehon.core.meta.LanguageCodes.DEFAULTS)
+            val reading = PdfFile(file).use { shiroikuma.sehon.core.library.BookReader.read(book.kind, it) }
+            book.copy(inner = shiroikuma.sehon.core.library.LibraryBook.kept(reading.meta), state = reading.state, restricted = reading.restricted)
+        }
+        val seconds = (System.currentTimeMillis() - started) / 1000
+        val variants = shiroikuma.sehon.core.library.LibraryCheck.variants(books)
+        val states = java.util.TreeMap<String, Int>()
+        val findings = java.util.TreeMap<String, Int>()
+        books.forEach { b ->
+            states.merge("${b.kind?.label ?: "?"} ${b.state.name.lowercase()}", 1, Int::plus)
+            shiroikuma.sehon.core.library.LibraryCheck.findings(b, variants).forEach { findings.merge(it.name.lowercase() + (if (b.kind == shiroikuma.sehon.core.input.BookKind.PDF) " pdf" else " other"), 1, Int::plus) }
+        }
+        val stored = books.joinToString("\n") { it.encode() }
+        // The stored lines give the same books back; a difference is counted, never printed.
+        assertTrue(stored.lines().map { shiroikuma.sehon.core.library.LibraryBook.decode(it, shiroikuma.sehon.core.meta.LanguageCodes.DEFAULTS) }.zip(books).count { (a, b) -> a != b } == 0)
+        println("Index: ${books.size} books in $seconds s; $states")
+        // The names the app would correct: how many, how many are in order after, and how many would meet a name that is taken.
+        val names = books.mapTo(HashSet()) { it.name }
+        val fixes = books.mapNotNull { b -> shiroikuma.sehon.core.meta.NameFix.proposal(b.name)?.let { b.name to it } }
+        println("Index renames: ${fixes.size} proposed; exact after=${fixes.count { NameParser.exact(it.second) }}; taken=${fixes.count { it.second in names }}; twice=${fixes.size - fixes.map { it.second }.toSet().size}")
+        println("Index findings: $findings; clean=${books.count { shiroikuma.sehon.core.library.LibraryCheck.findings(it, variants).isEmpty() }} spellings=${variants.size} stored=${stored.length / 1024} KiB")
+    }
 }

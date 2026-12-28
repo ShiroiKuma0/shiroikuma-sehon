@@ -82,10 +82,61 @@ stages are in.
   already; no book of the library is opened for that. Tests against the real library and the sample books read
   `library.dir`, `samples.dir` and `pdfs.dir` (PDFs as they were bought) and print counts only.
 - **The converter strips; it never writes yellow and never uses `!important`.** The reader
-  supplies the colours and the page margins.
-- **The source file is never modified or deleted.** A book is written under a temporary name
-  (“`.sehon-part`”) and renamed when complete; a library file’s name is final at the first save,
-  because renaming it loses the reading position in 白い熊 書籍閲覧.
+  supplies the colours and the page margins. (The preview lays the theme’s colours over a
+  copy of a page, as the reader does; that copy is no part of the book.)
+- **The text of a book is never rewritten** — no letter, no punctuation, no soft hyphen. The
+  normaliser counts the letters and the dead links before and after (`ChangeReport.textKept`,
+  `brokenBefore`/`brokenAfter`); a change that makes them differ on a real book is a bug.
+- **The normaliser** is `core/…/epub/Normaliser.kt` with `css/DeclarationFilter.kt`,
+  `xhtml/Splitter.kt`, `xhtml/TextStats.kt`; no DOM, tolerant scanners that copy everything
+  and change what a rule names. Its sheet `shiroikuma-sehon.css` stands **first** — in every
+  head and among the sheets of the package — with the weakest selectors, so that what the book
+  still says wins; the paragraph class is `skp`, without a hyphen (the reader’s paged view
+  counts a hyphen in a class as one selector more). Only the base text loses its font.
+  `./gradlew :core:test` runs it over the EPUBs of `samples.dir` and a sample of `library.dir`
+  (`SEHON_EPUB_COUNT` sets how many; `SEHON_EPUB_OUT` keeps the results) and prints counts only.
+- **What the app writes must be XML to a strict reader.** The scanners are tolerant and take
+  the app’s own broken output back without a word, so a test that reads a result with them
+  proves nothing about it: `EpubFixtures.wellFormed` (the JDK’s parser) is run over the package
+  file, the NCX, the nav and the pages, on the fixtures and on the real books. `Doc(text, xml =
+  true)` is for a package file or an NCX — there a `meta` has content; a page is HTML. After a
+  change to the normaliser, Calibre’s checker is a second opinion (plan 11.2.13).
+- **A book’s archive is packed at one level and read back** (`epub/EpubWriter.kt`): the level
+  is never changed between two files — on Android that gave packed data that could not be
+  unpacked (`0.0.0+013`; the PC does not show it) — and `close()` unpacks every file again and
+  compares it with what was put in. Book code that must hold on the phone is tried on the
+  phone’s own runtime, without an app: the core as a dex, run with `app_process` (plan 11.2.12).
+- **An EPUB opened again from one of the two directories gets its metadata alone**
+  (`epub/EpubMetaWriter.kt`): every other entry keeps its bytes, so that the reader’s place
+  holds. Converting a library book anew is stage 7.7 of the plan.
+- **The Library tab** lists the Library directory from its file names (`store/LibraryIndex.kt`,
+  `core/…/library`); “Read metadata” opens each PDF and EPUB once and keeps the metadata it
+  carries in the app’s own file `library-index.tsv`. **The tab changes no file, and there is no
+  bulk edit** (白い熊, 2026-12-27: “if it's wrong we'll fix it individually.”): a book is set
+  right one by one, in the form. What a file carries is called its **metadata**, never “inside”.
+- **A pill or a chip is never cut** (白い熊, 2026-12-27: “All pills must show their full text, or
+  be given a shorter name that fits - or flash the full text on long-hold.”): its name fits, or
+  wraps onto a second line inside it; a long hold flashes what it is for.
+- **A file of the library is renamed by 白い熊 書籍閲覧 alone** — never by this app. The reader
+  knows a book by its file name, and a rename by another app deletes its position, highlights,
+  notes, shelves and tags there. The app asks the reader (`rename_book` of the provider
+  `shiroikuma.shosekietsuran.automation`; the contract is in the plan, 4.5.10) and changes
+  nothing without its “OK”; it never touches the reader’s `renames.jsonl`. **A run of renames
+  shows “old ⇒ new” for every file first**, each with a switch (白い熊, 2026-12-27: “I want to see
+  an xxxxx => XXXXXXX confirmation screen … before these are passed on to Shosekietsuran.”).
+  Only what is plainly a slip is proposed (`core/…/meta/NameFix.kt`).
+- **A book’s name is never gone from the Library directory.** A book is written under a
+  temporary name that begins with a dot and ends in “`.sehon-part`”, and gets its name when
+  complete. A book that is there already under that name is never deleted to make room: the new
+  bytes are written into the file where it lies (`store/Output.kt`). A reader scan that found
+  the name missing would delete everything it keeps for the book.
+- **An edit that changes a library book’s name** writes the metadata into the file under its
+  old name first, then asks the reader to rename it (白い熊, 2026-12-27: “first save the metadata
+  into the old file, then rename, there should be no loss.”).
+- **The Library directory is listed once and again only on 白い熊’s word** (白い熊, 2026-12-27:
+  “can't we keep old data, and have a re-read button?”): the list and the files’ addresses are
+  kept (`library-index.tsv`, `library-addresses.tsv`); what the app saves or has renamed is
+  entered as it happens.
 - **The lookup is the only thing that uses the network**, and only on a tap. No key, no account,
   no contact details in the User-Agent. Whatever permission a library adds beyond `INTERNET`,
   `POST_NOTIFICATIONS` and the batch’s foreground service is removed in the manifest; check with

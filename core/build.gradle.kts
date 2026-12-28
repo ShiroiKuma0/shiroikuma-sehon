@@ -29,9 +29,15 @@ tasks.withType<Test>().configureEach {
     val properties = Properties().apply { if (local.exists()) local.reader(Charsets.UTF_8).use { load(it) } }
     properties.getProperty("library.dir")?.let { systemProperty("sehon.library.dir", it) }
     properties.getProperty("samples.dir")?.let { systemProperty("sehon.samples.dir", it) }
+    System.getenv("SEHON_SAMPLES_DIR")?.let { systemProperty("sehon.samples.dir", it) }
     properties.getProperty("pdfs.dir")?.let { systemProperty("sehon.pdfs.dir", it) }
     // Where the PDF tests leave what they wrote, for a look with other programs; set by hand.
     System.getenv("SEHON_PDF_OUT")?.let { systemProperty("sehon.pdf.out", it) }
+    // The same for the EPUB tests, and how many books of the library they take.
+    System.getenv("SEHON_EPUB_OUT")?.let { systemProperty("sehon.epub.out", it) }
+    System.getenv("SEHON_EPUB_COUNT")?.let { systemProperty("sehon.epub.count", it) }
+    System.getenv("SEHON_EPUB_NOTES")?.let { systemProperty("sehon.epub.notes", it) }
+    maxHeapSize = "2g"
     testLogging { showStandardStreams = true }
 }
 

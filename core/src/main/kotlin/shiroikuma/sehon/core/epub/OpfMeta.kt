@@ -5,6 +5,7 @@ import java.util.zip.ZipFile
 import shiroikuma.sehon.core.meta.BookMeta
 import shiroikuma.sehon.core.meta.LanguageCodes
 import shiroikuma.sehon.core.meta.Markup
+import shiroikuma.sehon.core.pdf.PdfSource
 
 /** What an EPUB says of itself in its package file. The book is only read. */
 object OpfMeta {
@@ -18,6 +19,15 @@ object OpfMeta {
             entry?.let { parse(zip.getInputStream(it).use { s -> s.readBytes().decodeToString() }) }
         }
     }.getOrNull()
+
+    /** What the EPUB in [source] says of itself; null for one without a package file. Throws for a file that is no archive. */
+    fun read(source: PdfSource): BookMeta? {
+        val zip = ZipReader(source)
+        val container = zip.read("META-INF/container.xml")?.decodeToString()
+        val path = container?.let { ROOT.find(it)?.groupValues?.get(1) }?.let { p -> p.takeIf { it in zip.names } ?: runCatching { java.net.URLDecoder.decode(p, "UTF-8") }.getOrNull() }
+        val entry = path?.takeIf { it in zip.names } ?: zip.names.firstOrNull { it.endsWith(".opf", ignoreCase = true) }
+        return entry?.let { zip.read(it) }?.let { parse(it.decodeToString()) }
+    }
 
     private class Element(val attributes: Map<String, String>, val text: String)
 

@@ -1,0 +1,149 @@
+package shiroikuma.sehon.store
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipFile
+import shiroikuma.sehon.core.epub.EpubBook
+import shiroikuma.sehon.core.epub.NormaliseOptions
+import shiroikuma.sehon.core.epub.Normaliser
+import shiroikuma.sehon.core.meta.BookMeta
+import shiroikuma.sehon.core.report.ChangeReport
+import shiroikuma.sehon.diag.Diag
+import shiroikuma.sehon.diag.DiagKind
+
+/**
+ * A book that was converted and waits to be looked at and saved: the EPUB itself in the app's
+ * cache, what was changed, and the book unpacked beside it for the preview — [pages] are its
+ * text files in reading order, as paths under [dir], and [start] is the first one with enough
+ * text to judge by.
+ */
+class Converted(val file: File, val report: ChangeReport, val dir: File, val pages: List<String>, val start: Int)
+
+/** The conversion of an EPUB as the app runs it: with the settings of "Converted books", in the app's cache. */
+object Convert {
+    /** A cover is made no larger than this, on its longer side. */
+    private const val COVER_SIDE = 1600
+
+    /** The paper a picture is set on that has none of its own. Not a colour of the app: it becomes part of the picture. */
+    private const val PAPER = 0xFFFFFFFF.toInt()
+
+    private val TAGS = Regex("<[^>]*>")
+
+    /**
+     * Converts the EPUB in [source] with [meta]; [cover] is a new cover as a JPEG, null to keep
+     * the book's own. The source is only read. A locked book ends in an
+     * [shiroikuma.sehon.core.epub.EpubProblem].
+     */
+    fun run(context: Context, source: File, meta: BookMeta, cover: ByteArray?): Converted {
+        val out = File(File(context.cacheDir, "outgoing").apply { mkdirs() }, "converted.epub")
+        out.delete()
+        val report = Normaliser.run(
+            source, out, meta,
+            NormaliseOptions(
+                lineHeight = Settings.value(SetNumber.LINE_HEIGHT) / 100.0, gap = Settings.value(SetNumber.PARAGRAPH_GAP) / 100.0, indent = Settings.value(SetNumber.INDENT) / 100.0,
+                limit = Settings.value(SetNumber.SPLIT_LIMIT) * 1024, contrast = Settings.value(SetNumber.CONTRAST) / 100.0,
+                cover = cover, flatten = ::flatten, note = { Diag.note(context, DiagKind.CONVERSION, it) },
+            ),
+        )
+        // The book is unpacked for the preview: a page is shown from a file, with the pictures and sheets it names beside it.
+        val dir = File(context.cacheDir, "preview")
+        dir.deleteRecursively()
+        dir.mkdirs()
+        val root = dir.canonicalPath + File.separator
+        ZipFile(out).use { zip ->
+            zip.entries().asSequence().filter { !it.isDirectory }.forEach { e ->
+                val target = File(dir, e.name)
+                if (!target.canonicalPath.startsWith(root)) return@forEach
+                target.parentFile?.mkdirs()
+                zip.getInputStream(e).use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
+            }
+        }
+        val pages = EpubBook(out).use { book -> book.spine.map { it.first.path } }.filter { File(dir, it).isFile }
+        val start = pages.indexOfFirst { p -> runCatching { File(dir, p).readText().substringAfter("<body").replace(TAGS, "").count { !it.isWhitespace() } }.getOrDefault(0) >= 1500 }.coerceAtLeast(0)
+        return Converted(out, report, dir, pages, start)
+    }
+
+    /**
+     * The page [index] of [book] as the preview shows it: a copy beside the page itself, taken
+     * for HTML as the reader takes it, with the ground, the text colour and the link colour of
+     * the app's theme laid over it — the reader lays its own over the book in the same way. The
+     * book itself is not touched by this.
+     */
+    fun page(book: Converted, index: Int, ground: Int, text: Int, link: Int): File? = runCatching {
+        val source = File(book.dir, book.pages[index])
+        fun hex(argb: Int) = "#%06x".format(argb and 0xFFFFFF)
+        val style = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><style>html, body { background: ${hex(ground)} !important; color: ${hex(text)} !important; } " +
+            "body { padding: 0 12px !important; } a { color: ${hex(link)} !important; } img, svg { max-width: 100% !important; height: auto !important; }</style>"
+        val page = source.readText()
+        val at = page.indexOf("</head>", ignoreCase = true)
+        val shown = if (at >= 0) page.substring(0, at) + style + page.substring(at) else style + page
+        File(source.parentFile, "sk-preview-$index.html").apply { writeText(shown) }
+    }.getOrNull()
+
+    /** The cover the EPUB in [file] names, as it lies in the book; null where it names none. */
+    fun ownCover(file: File): ByteArray? = runCatching { EpubBook(file).use { book -> book.coverItem?.let { book.bytes(it.path) } } }.getOrNull()
+
+    /**
+     * The picture at [uri] as a cover: turned upright, no larger than it needs to be, on white
+     * where it is clear, as a JPEG. Null for what is no picture.
+     */
+    fun picture(context: Context, uri: Uri): ByteArray? = runCatching {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= COVER_SIDE) sample *= 2
+        val read = resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+        val turn = runCatching {
+            resolver.openInputStream(uri)!!.use { input ->
+                when (ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f; ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f
+                }
+            }
+        }.getOrDefault(0f)
+        val scale = minOf(1f, COVER_SIDE.toFloat() / maxOf(read.width, read.height))
+        val shaped = if (turn == 0f && scale == 1f) read else Bitmap.createBitmap(read, 0, 0, read.width, read.height, Matrix().apply { postScale(scale, scale); postRotate(turn) }, true)
+        val flat = Bitmap.createBitmap(shaped.width, shaped.height, Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply { drawColor(PAPER); drawBitmap(shaped, 0f, 0f, null) }
+        ByteArrayOutputStream().also { flat.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+    }.getOrNull()
+
+    /**
+     * A PNG that is a dark drawing on a clear ground — which would vanish on a black page — set
+     * on white; null for any other picture, which stays as it is.
+     */
+    fun flatten(bytes: ByteArray): ByteArray? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 12_000_000L) return null
+        val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        if (!picture.hasAlpha()) return null
+        var clear = 0; var solid = 0; var dark = 0
+        val stepX = maxOf(1, picture.width / 64); val stepY = maxOf(1, picture.height / 64)
+        var y = 0
+        while (y < picture.height) {
+            var x = 0
+            while (x < picture.width) {
+                val p = picture.getPixel(x, y)
+                if ((p ushr 24) < 40) clear++ else {
+                    solid++
+                    if (0.2126 * ((p shr 16) and 0xFF) + 0.7152 * ((p shr 8) and 0xFF) + 0.0722 * (p and 0xFF) < 90) dark++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        if (solid == 0 || clear * 10 < clear + solid || dark * 10 < solid * 6) return null
+        val flat = Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply { drawColor(PAPER); drawBitmap(picture, 0f, 0f, null) }
+        ByteArrayOutputStream().also { flat.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }.getOrNull()
+}

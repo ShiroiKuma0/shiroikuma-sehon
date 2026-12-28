@@ -38,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +90,7 @@ import shiroikuma.sehon.sk.noteSp
 import shiroikuma.sehon.sk.rowIconGutter
 import shiroikuma.sehon.sk.skFold
 import shiroikuma.sehon.sk.skIconFrame
+import shiroikuma.sehon.store.LibraryIndex
 import shiroikuma.sehon.store.MadeBook
 import shiroikuma.sehon.store.MadeBooks
 import shiroikuma.sehon.store.Output
@@ -92,8 +102,30 @@ import shiroikuma.sehon.store.Settings
 internal fun kindsLine(): String = BookKind.entries.joinToString(", ") { it.label }
 
 /**
+ * The head of the home screen — "Open a book", its note, the two pills — which gives way to the
+ * list under it: as the list is pushed up, the head goes first and the list takes its room; as
+ * the list is pulled down past its top, the head comes back.
+ */
+private class Head {
+    var height by mutableIntStateOf(0)
+    var offset by mutableFloatStateOf(0f)
+
+    private fun move(by: Float): Offset {
+        val old = offset
+        offset = (offset + by).coerceIn(-height.toFloat(), 0f)
+        return Offset(0f, offset - old)
+    }
+
+    val connection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = if (available.y < 0) move(available.y) else Offset.Zero
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = if (available.y > 0) move(available.y) else Offset.Zero
+    }
+}
+
+/**
  * Home: the title with the ⋮ menu, the main pill "Open a book", and under the house tab bar the
- * two lists — the books the app has made, and the library.
+ * two lists — the books the app has made, and the library. The title, the tabs and a list's
+ * search field stay in place; everything else scrolls away with the list.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -101,10 +133,11 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
+    val head = remember { Head() }
     // The app's own picker: any file, because a file manager knows an ebook by many types or by none.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) Incoming.take(context, uri) }
 
-    Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
+    Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND)).nestedScroll(head.connection)) {
         Row(Modifier.fillMaxWidth().background(SkUi.color(SkRole.BAR_TOP_GROUND)).padding(start = SK_EDGE, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.app_name), color = SkUi.color(SkRole.BAR_TOP_TITLE), fontSize = (SkUi.size(SkSize.HEADING_SIZE) + 2).sp,
                 fontWeight = FontWeight(SkUi.size(SkSize.HEADING_WEIGHT)), maxLines = 1, modifier = Modifier.weight(1f))
@@ -118,7 +151,15 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
                 }
             }
         }
-        Column(Modifier.padding(start = SK_EDGE, end = SK_EDGE, top = 6.dp, bottom = 10.dp)) {
+        Column(
+            Modifier.clipToBounds().layout { measurable, constraints ->
+                // The head keeps its own height and is moved up out of the room it is given.
+                val placed = measurable.measure(constraints)
+                head.height = placed.height
+                val shown = (placed.height + head.offset).roundToInt().coerceIn(0, placed.height)
+                layout(placed.width, shown) { placed.place(0, shown - placed.height) }
+            }.padding(start = SK_EDGE, end = SK_EDGE, top = 6.dp, bottom = 10.dp),
+        ) {
             SkPill(stringResource(R.string.home_open), main = true, opens = true, icon = Icons.Rounded.FileOpen, iconTint = SkUi.color(SkRole.HOME_OPEN_ICON)) {
                 runCatching { picker.launch(arrayOf("*/*")) }
             }
@@ -138,7 +179,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
         HouseTabBar(
             listOf(
                 HouseTab(stringResource(R.string.tab_made), Icons.Rounded.AutoStories, SkRole.TAB_ICON_MADE, MadeBooks.all.size.takeIf { it > 0 }),
-                HouseTab(stringResource(R.string.tab_library), Icons.AutoMirrored.Rounded.LibraryBooks, SkRole.TAB_ICON_LIBRARY),
+                HouseTab(stringResource(R.string.tab_library), Icons.AutoMirrored.Rounded.LibraryBooks, SkRole.TAB_ICON_LIBRARY, LibraryIndex.rows.size.takeIf { it > 0 }),
             ),
             tab,
         ) { tab = it }
@@ -177,10 +218,11 @@ private fun MadeList() {
             ),
             state, { state = it }, Modifier.padding(top = 4.dp),
         )
-        if (all.isEmpty()) ListNote(stringResource(R.string.made_none))
-        else if (found.isEmpty()) ListNote(stringResource(R.string.list_nothing_found))
-        else LazyColumn(Modifier.fillMaxSize()) {
-            items(found, key = { it.at.toString() + it.name }) { book -> MadeRow(book); SkDivider() }
+        // A word in place of the books is a part of the list too: so the head above comes back with a pull.
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (all.isEmpty()) item { ListNote(stringResource(R.string.made_none)) }
+            else if (found.isEmpty()) item { ListNote(stringResource(R.string.list_nothing_found)) }
+            else items(found, key = { it.at.toString() + it.name }) { book -> MadeRow(book); SkDivider() }
         }
     }
 }
@@ -219,38 +261,13 @@ private fun MadeRow(book: MadeBook) {
                     Text(" " + placeName(place), color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = noteSp(), fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
-            if (book.report.isNotBlank()) Row {
+            // What a conversion changed, in a line.
+            val changed = if (book.report.isBlank()) null else reportLine(book.report)
+            if (changed != null) Row {
                 Icon(Icons.Rounded.Summarize, null, tint = SkUi.color(SkRole.MADE_REPORT_ICON), modifier = Modifier.padding(top = 2.dp).size(14.dp))
-                Text(" " + book.report, color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp())
+                Text(" $changed", color = SkUi.color(SkRole.LIST_SECONDARY), fontSize = noteSp())
             }
         }
     }
 }
 
-/**
- * The library: the books of the library directory that need a repair, narrowed by words and by
- * their state — in order, or holding an oversized file. The list itself comes with the repair.
- */
-@Composable
-private fun LibraryList() {
-    var query by rememberSaveable { mutableStateOf("") }
-    var state by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(horizontal = SK_EDGE)) {
-        Spacer(Modifier.height(8.dp))
-        ListSearchField(query, { query = it }, 0, 0, stringResource(R.string.library_search))
-        FilterShareBar(
-            listOf(
-                FilterState("ok", stringResource(R.string.library_in_order), SkUi.color(SkRole.LIBRARY_IN_ORDER), Icons.Rounded.CheckCircle, 0),
-                FilterState("big", stringResource(R.string.library_oversized), SkUi.color(SkRole.LIBRARY_OVERSIZED), Icons.Rounded.Warning, 0),
-            ),
-            state, { state = it }, Modifier.padding(top = 4.dp),
-        )
-        ListNote(stringResource(R.string.library_later))
-    }
-}
-
-/** A word in place of a list that has nothing to show. */
-@Composable
-private fun ListNote(text: String) {
-    Text(text, color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(top = 14.dp))
-}

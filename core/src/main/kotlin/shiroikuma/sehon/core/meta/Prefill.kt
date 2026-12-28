@@ -26,23 +26,25 @@ object Prefill {
      * The book in [file] (null where it could not be read), named [name], of [kind]. [knownTags]
      * are the tags of the library: a subject of the file becomes a tag only when it is one of them.
      * [sentence] and [article] are the two switches of the title's form ([TitleForm]); a name of
-     * the library's own form is never reshaped.
+     * the library's own form is never reshaped. [capitalised] are the words the book's own text
+     * writes with a capital in mid-sentence, where the text was read: only then does the title
+     * lose capitals.
      */
     fun of(
         file: File?, name: String, kind: BookKind, table: Map<String, String> = LanguageCodes.DEFAULTS, knownTags: Set<String> = emptySet(),
-        sentence: Boolean = false, article: Boolean = false,
+        sentence: Boolean = false, article: Boolean = false, capitalised: Set<String>? = null,
     ): BookMeta {
         val own = file?.let { embedded(it, kind) }?.let { clean(it, knownTags) } ?: BookMeta()
         NameParser.template(name, table)?.let { named ->
             return own.copy(
-                title = named.title, subtitle = "", authors = named.authors.ifEmpty { own.authors }, tags = named.tags,
+                title = named.title.ifEmpty { own.title }, subtitle = if (named.title.isEmpty()) own.subtitle else "", authors = named.authors.ifEmpty { own.authors }, tags = named.tags,
                 language = named.language.ifEmpty { own.language }, year = named.year ?: own.year, date = if (named.year != null && named.year != own.year) named.year.toString() else own.date,
             )
         }
         val named = NameParser.loose(name)
         val filled = own.copy(title = own.title.ifEmpty { named.title }, authors = own.authors.ifEmpty { named.authors })
-        // The text of the book is not read yet: the words keep their capitals, and only the article moves.
-        return TitleForm.propose(if (filled.subtitle.isNotEmpty()) filled else split(filled), sentence, article, capitalised = null)
+        // Where the text of the book was not read, the words keep their capitals, and only the article moves.
+        return TitleForm.propose(if (filled.subtitle.isNotEmpty()) filled else split(filled), sentence, article, capitalised)
     }
 
     /** What the file says of itself; null for a kind that says nothing, or a file that cannot be read. */

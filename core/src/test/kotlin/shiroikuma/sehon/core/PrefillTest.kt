@@ -1,6 +1,7 @@
 package shiroikuma.sehon.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +37,32 @@ class PrefillTest {
         assertEquals("", NameParser.template("A book (Ann) -- [06][607][000] (2020) t.pdf")!!.language)
         assertEquals("ces", NameParser.template("A book (Ann) -- [06[607][677] (2020) t.pdf")!!.language)
         assertNull(NameParser.template("A book (Ann).pdf"))
+        // A part the form does not have is passed over, and the rest is read.
+        val second = NameParser.template("A book (Ann Example) -- [06][607][007],jpn (2020) history, essays.epub")!!
+        assertEquals("A book", second.title)
+        assertEquals(listOf("Ann Example"), second.authors)
+        assertEquals("eng", second.language)
+        assertEquals(2020, second.year)
+        assertEquals(listOf("history", "essays"), second.tags)
+        val untitled = NameParser.template("(Ann Example & Bob Sample) -- [06][607][677] (2019) history.pdf")!!
+        assertEquals("", untitled.title)
+        assertEquals(listOf("Ann Example", "Bob Sample"), untitled.authors)
+        assertEquals(2019, untitled.year)
+        assertTrue(NameParser.exact("A book (Ann Example) -- [06][607][007] (2020) history.epub"))
+        assertTrue(NameParser.exact("A book (Ann) -- [06][607][677] (2020).pdf"))
+        assertFalse(NameParser.exact("A book (Ann Example) -- [06][607][007],jpn (2020) history.epub"))
+        assertFalse(NameParser.exact("(Ann Example) -- [06][607][677] (2019) history.pdf"))
+        assertFalse(NameParser.exact("A book (Ann).pdf"))
+        // What is plainly a slip is corrected, and nothing else of the name.
+        assertEquals("A book (Ann Example) -- [06][607][227] (2020) history, essays.epub", shiroikuma.sehon.core.meta.NameFix.proposal("A book (Ann Example) -- [06][607][007],jpn (2020) history, essays.epub"))
+        assertEquals("A book (Ann) -- [06][607][007] (2020) t.fb2.zip", shiroikuma.sehon.core.meta.NameFix.proposal("A book (Ann) -- [06][607][227],eng (2020) t.fb2.zip"))
+        assertEquals("A book (Ann) -- [06][607][677] (2020) t.pdf", shiroikuma.sehon.core.meta.NameFix.proposal("A book (Ann) -- [06[607][677] (2020) t.pdf"))
+        assertEquals("(Ann) -- [06][607][842] () t.pdf", shiroikuma.sehon.core.meta.NameFix.proposal("(Ann) -- [06[607][007],FRA () t.pdf"))
+        assertTrue(NameParser.exact(shiroikuma.sehon.core.meta.NameFix.proposal("A - b -- c (Ann) -- [06[607][007],deu (2020) t.pdf")!!))
+        // A code that is no language's, a name in order, and a name of no form are left alone.
+        assertNull(shiroikuma.sehon.core.meta.NameFix.proposal("A book (Ann) -- [06][607][007],xyz (2020) t.pdf"))
+        assertNull(shiroikuma.sehon.core.meta.NameFix.proposal("A book (Ann) -- [06][607][007] (2020) t.pdf"))
+        assertNull(shiroikuma.sehon.core.meta.NameFix.proposal("A book (Ann).pdf"))
     }
 
     @Test fun aNameFromASite() {

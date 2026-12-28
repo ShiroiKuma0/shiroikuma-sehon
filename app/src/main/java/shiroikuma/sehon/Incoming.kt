@@ -15,6 +15,7 @@ import kotlin.concurrent.thread
 import shiroikuma.sehon.core.input.BookKind
 import shiroikuma.sehon.core.meta.BookMeta
 import shiroikuma.sehon.core.meta.Prefill
+import shiroikuma.sehon.core.xhtml.Capitals
 import shiroikuma.sehon.diag.Diag
 import shiroikuma.sehon.diag.DiagKind
 import shiroikuma.sehon.store.Library
@@ -93,7 +94,9 @@ object Incoming {
                 app.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
                 target
             }.getOrNull()
-            val meta = runCatching { Prefill.of(copy, name, kind, table, known, sentence, article) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
+            // An EPUB's own text says which words of the title are names: only with it does a title lose capitals.
+            val capitals = if (sentence && kind == BookKind.EPUB && copy != null) Capitals.ofEpub(copy) else null
+            val meta = runCatching { Prefill.of(copy, name, kind, table, known, sentence, article, capitals) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
             main.post {
                 if (mine != turn) return@post
                 reading = null

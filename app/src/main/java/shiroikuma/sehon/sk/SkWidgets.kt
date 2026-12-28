@@ -125,8 +125,8 @@ fun SkPill(
             Spacer(Modifier.width(8.dp))
         }
         Text(
+            // A label is never cut: it takes the lines it needs.
             label, color = ink, fontSize = textSize, fontWeight = if (main) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = if (fillWidth) Modifier.weight(1f) else Modifier.weight(1f, fill = false),
         )
         if (opens) {

@@ -23,6 +23,11 @@ object PdfMeta {
     private fun parsed(source: PdfSource): BookMeta? {
         val document = PdfDocument(source)
         if (document.encryption() != null) return null
+        return of(document)
+    }
+
+    /** What the opened [document] says of itself: its block of XMP first, then its Info dictionary. */
+    fun of(document: PdfDocument): BookMeta {
         val xmp = document.xmp()?.let { parseXmp(it.decodeToString()) }
         val info = document.info()?.second
         fun text(key: String): String = (document.resolve(info?.get(key)) as? PdfString)?.let { PdfText.decode(it.bytes) }.orEmpty()
