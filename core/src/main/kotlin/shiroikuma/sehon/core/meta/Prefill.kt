@@ -70,7 +70,7 @@ object Prefill {
         BookKind.EPUB -> OpfMeta.read(file)
         BookKind.FB2 -> Fb2Meta.read(file, zipped = false)
         BookKind.FB2_ZIP -> Fb2Meta.read(file, zipped = true)
-        BookKind.MOBI, BookKind.AZW3 -> MobiMeta.read(file)
+        BookKind.MOBI, BookKind.AZW3, BookKind.AZW4 -> MobiMeta.read(file)
         BookKind.LIT -> shiroikuma.sehon.core.input.LitToEpub.meta(file)
         BookKind.HTML, BookKind.HTMLZ -> shiroikuma.sehon.core.input.HtmlToEpub.meta(file, kind == BookKind.HTMLZ)
         BookKind.PDF -> PdfMeta.read(file)

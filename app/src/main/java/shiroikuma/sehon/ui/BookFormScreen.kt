@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -82,6 +83,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +129,7 @@ import shiroikuma.sehon.store.SetText
 import shiroikuma.sehon.store.Settings
 
 /** The reader the books are made for. */
-private const val READER = "shiroikuma.shosekietsuran"
+internal const val READER = "shiroikuma.shosekietsuran"
 
 /** The name of a directory books are saved into, as a sentence carries it: "Export directory". */
 @Composable
@@ -201,6 +204,12 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
     val again = epub && opened.origin != null
     // A picture chosen as the cover: a JPEG in the app's cache, by its path.
     var coverPath by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    // A PDF's cover is its first page: the picture goes in front of it, or takes its place.
+    val pdf = kind == BookKind.PDF
+    var coverReplace by rememberSaveable(key) { mutableStateOf(false) }
+    // A PDF with its maker's restrictions keeps its pages: it gets no cover. Found once, off the main thread.
+    var coverLocked by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) { if (pdf) opened.file?.let { file -> coverLocked = withContext(Dispatchers.IO) { Convert.restricted(file) } } }
     // The conversion: running, done and waiting in the preview, or failed.
     var converting by remember { mutableStateOf(false) }
     var converted by remember { mutableStateOf<Converted?>(null) }
@@ -232,7 +241,10 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
 
     /** Writes the book as [target] into [tree]: a PDF with its new metadata, an EPUB as it was converted — or, opened again, with its new metadata alone. */
     fun write(app: Context, source: File, target: String, tree: Uri, replace: Boolean, remove: Uri?, find: ((String) -> Uri?)? = null): Output.Outcome {
-        if (kind == BookKind.PDF) return Output.savePdf(app, source, meta, target, tree, replace, remove, find = find)
+        if (kind == BookKind.PDF) {
+            val picture = coverPath?.takeUnless { coverLocked }?.let { runCatching { File(it).readBytes() }.getOrNull() }
+            return Output.savePdf(app, source, meta, target, tree, replace, remove, find = find, cover = picture?.let { shiroikuma.sehon.core.pdf.PdfCover(it, coverReplace) })
+        }
         if (kind == BookKind.DJVU) return Output.saveDjvu(app, source, meta, target, tree, replace, remove, find = find)
         val done = converted
         val picture = coverPath?.let { runCatching { File(it).readBytes() }.getOrNull() }
@@ -323,7 +335,7 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
         }
     }
 
-    if (looking) LookupDialog(meta, opened.file, kind, coverable = converts && !again, onDismiss = { looking = false }) { taken, cover ->
+    if (looking) LookupDialog(meta, opened.file, kind, coverable = (converts && !again) || (pdf && !coverLocked), onDismiss = { looking = false }) { taken, cover ->
         looking = false
         title = taken.title; subtitle = taken.subtitle; authors = taken.authors; language = taken.language; year = taken.year?.toString().orEmpty()
         publisher = taken.publisher; series = taken.series; seriesIndex = taken.seriesIndex; isbn = taken.isbn; description = taken.description
@@ -338,6 +350,7 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
             Field(stringResource(R.string.form_source), when (kind) { BookKind.PDF -> Icons.Rounded.PictureAsPdf; BookKind.DJVU -> Icons.Rounded.Collections; else -> Icons.AutoMirrored.Rounded.MenuBook },
                 when (kind) { BookKind.PDF -> SkRole.KIND_PDF; BookKind.DJVU -> SkRole.KIND_DJVU; else -> SkRole.FORM_SOURCE_ICON }, tag = opened.name, qualifier = kind.label + " · " + humanSize(opened.bytes),
                 note = when {
+                    opened.replica -> stringResource(R.string.form_source_replica)
                     kind == BookKind.PDF && opened.origin != null -> stringResource(R.string.form_source_pdf_again, placeName(opened.origin))
                     kind == BookKind.PDF -> stringResource(R.string.form_source_pdf)
                     kind == BookKind.DJVU && opened.origin != null -> stringResource(R.string.form_source_djvu_again, placeName(opened.origin))
@@ -349,6 +362,7 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
 
             // The cover, where it is seen: the book's own, or the picture chosen in its place. A tap on it chooses another.
             if (converts) CoverField(opened.file, kind, coverPath) { coverPath = it }
+            else if (pdf) CoverField(opened.file, kind, coverPath, replace = coverReplace, onReplace = { coverReplace = it }, locked = coverLocked) { coverPath = it }
 
             // Where the name carries the title otherwise than the book does — its article at the end — the field says so.
             Field(stringResource(R.string.form_field_title), Icons.Rounded.Title, SkRole.FORM_TITLE_ICON,
@@ -506,7 +520,7 @@ fun BookFormScreen(opened: Opened, onBack: () -> Unit) {
             onDismiss = { outcome = null }, title = stringResource(R.string.pdf_refused_title), icon = Icons.Rounded.Warning, warns = true,
             buttons = { SkPill(stringResource(R.string.sk_ok), main = true) { outcome = null } },
         ) {
-            Text(stringResource(when (o.trouble) { PdfTrouble.ENCRYPTED -> R.string.pdf_refused_encrypted; PdfTrouble.DRM -> R.string.pdf_refused_drm; PdfTrouble.DAMAGED -> R.string.pdf_refused_damaged }))
+            Text(stringResource(when (o.trouble) { PdfTrouble.ENCRYPTED -> R.string.pdf_refused_encrypted; PdfTrouble.DRM -> R.string.pdf_refused_drm; PdfTrouble.DAMAGED -> R.string.pdf_refused_damaged; PdfTrouble.RESTRICTED -> R.string.pdf_refused_restricted }))
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.nothing_saved))
         }
@@ -582,22 +596,29 @@ private fun lockedText(trouble: EpubTrouble): String = stringResource(when (trou
 
 /**
  * The cover, as a field of the form: the one the book carries, or a picture of the phone chosen
- * in its place — shown, so that it is seen without asking for it. A tap on the picture opens the
- * phone's pictures; so does the pill beneath it. The picture is turned upright, made no larger
+ * in its place — shown, so that it is seen without asking for it. A tap on the picture shows it
+ * as large as the screen ([CoverView]); the pill beneath it opens the phone's pictures. A PDF's
+ * cover is its first page, drawn by the phone; a picture chosen for it goes in front of that page
+ * or takes its place ([replace], [onReplace]) — unless the PDF is [locked] by its maker's
+ * restrictions, whose pages stay as they are. The picture is turned upright, made no larger
  * than a cover needs and kept as a JPEG in the app's cache; it goes into the book when the book
  * is converted or saved.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CoverField(source: File?, kind: BookKind, chosen: String?, onChosen: (String?) -> Unit) {
+private fun CoverField(source: File?, kind: BookKind, chosen: String?, replace: Boolean = false, onReplace: ((Boolean) -> Unit)? = null, locked: Boolean = false, onChosen: (String?) -> Unit) {
+    val pdf = kind == BookKind.PDF
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var none by remember { mutableStateOf(false) }
     var shown by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var large by remember { mutableStateOf(false) }
     LaunchedEffect(source, chosen) {
         val picture = withContext(Dispatchers.IO) {
-            val bytes = chosen?.let { runCatching { File(it).readBytes() }.getOrNull() } ?: source?.let { Convert.ownCover(context, it, kind) } ?: return@withContext null
+            val picked = chosen?.let { runCatching { File(it).readBytes() }.getOrNull() }
+            if (picked == null && pdf) return@withContext source?.let { Convert.firstPage(it) }
+            val bytes = picked ?: source?.let { Convert.ownCover(context, it, kind) } ?: return@withContext null
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -622,22 +643,47 @@ private fun CoverField(source: File?, kind: BookKind, chosen: String?, onChosen:
             if (path != null) onChosen(path) else SkToast.show(failed, long = true)
         }
     }
-    val choose: () -> Unit = { if (!busy && source != null) runCatching { pick.launch("image/*") }.onFailure { SkToast.show(failed, long = true) } }
+    val choose: () -> Unit = { if (!busy && source != null && !locked) runCatching { pick.launch("image/*") }.onFailure { SkToast.show(failed, long = true) } }
     val label = stringResource(R.string.cover_choose)
-    Field(stringResource(R.string.form_cover), Icons.Rounded.Image, SkRole.FORM_COVER_ICON, note = stringResource(R.string.form_cover_note)) {
-        Caption(stringResource(if (chosen != null) R.string.cover_is_chosen else if (none) R.string.cover_is_none else R.string.cover_is_own), strong = true)
+    Field(stringResource(R.string.form_cover), Icons.Rounded.Image, SkRole.FORM_COVER_ICON, note = stringResource(if (!pdf) R.string.form_cover_note else if (locked) R.string.form_cover_note_locked else R.string.form_cover_note_pdf)) {
+        Caption(stringResource(when {
+            chosen != null -> R.string.cover_is_chosen
+            none -> if (pdf) R.string.cover_pdf_none else R.string.cover_is_none
+            else -> if (pdf) R.string.cover_is_first_page else R.string.cover_is_own
+        }), strong = true)
         shown?.let { picture ->
             val shape = RoundedCornerShape(6.dp)
             Image(
                 picture.asImageBitmap(), label, contentScale = ContentScale.Fit,
                 modifier = Modifier.padding(bottom = 8.dp).height(COVER_HEIGHT).aspectRatio(picture.width.toFloat() / picture.height.coerceAtLeast(1), matchHeightConstraintsFirst = true)
-                    .clip(shape).border(SkUi.dp(SkSize.PILL_REGULAR), SkUi.color(SkRole.FIELD_FRAME), shape).clickable(enabled = !busy && source != null) { choose() },
+                    .clip(shape).border(SkUi.dp(SkSize.PILL_REGULAR), SkUi.color(SkRole.FIELD_FRAME), shape).clickable { large = true },
             )
+            if (large) CoverView(picture, label = stringResource(R.string.form_cover)) { large = false }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkPill(label, opens = true, icon = Icons.Rounded.AddPhotoAlternate, iconTint = SkUi.color(SkRole.FORM_COVER_ICON), textSize = noteSp(), enabled = !busy && source != null) { choose() }
-            if (chosen != null) SkPill(stringResource(R.string.cover_own), icon = Icons.AutoMirrored.Rounded.Undo, textSize = noteSp(), enabled = !busy) { onChosen(null) }
+            SkPill(label, opens = true, icon = Icons.Rounded.AddPhotoAlternate, iconTint = SkUi.color(SkRole.FORM_COVER_ICON), textSize = noteSp(), enabled = !busy && source != null && !locked) { choose() }
+            if (chosen != null) SkPill(stringResource(if (pdf) R.string.cover_pdf_leave else R.string.cover_own), icon = Icons.AutoMirrored.Rounded.Undo, textSize = noteSp(), enabled = !busy) { onChosen(null) }
         }
+        // A picture for a PDF: before the first page, or in its place. The one that holds stands out.
+        if (pdf && chosen != null && onReplace != null) {
+            Spacer(Modifier.height(10.dp))
+            Caption(stringResource(R.string.cover_pdf_where), strong = true)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SkPill(stringResource(R.string.cover_pdf_front), main = !replace, textSize = noteSp()) { onReplace(false) }
+                SkPill(stringResource(R.string.cover_pdf_replace), main = replace, textSize = noteSp()) { onReplace(true) }
+            }
+        }
+    }
+}
+
+/** The cover as large as the screen, on the app's ground; a tap anywhere, or "back", closes it. */
+@Composable
+private fun CoverView(picture: android.graphics.Bitmap, label: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Image(
+            picture.asImageBitmap(), label, contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        )
     }
 }
 

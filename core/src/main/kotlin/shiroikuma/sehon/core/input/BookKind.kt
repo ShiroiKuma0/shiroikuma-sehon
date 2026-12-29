@@ -4,7 +4,8 @@ import java.util.Locale
 
 /**
  * The kinds of file the app takes. A PDF keeps its bytes and gets its metadata; every other kind
- * is converted to an EPUB.
+ * is converted to an EPUB. An AZW4 is a Kindle book that wraps a PDF ([KindleReplica]): the PDF
+ * is taken out when the book is opened, and the book is a PDF from then on.
  */
 enum class BookKind(val label: String, private val endings: List<String>, private val types: List<String>) {
     PDF("PDF", listOf(".pdf"), listOf("application/pdf")),
@@ -13,6 +14,7 @@ enum class BookKind(val label: String, private val endings: List<String>, privat
     FB2_ZIP("FB2.ZIP", listOf(".fb2.zip", ".fbz"), listOf("application/x-zip-compressed-fb2")),
     FB2("FB2", listOf(".fb2"), listOf("application/x-fictionbook+xml", "application/x-fictionbook", "text/fb2+xml")),
     AZW3("AZW3", listOf(".azw3", ".azw", ".kf8"), listOf("application/vnd.amazon.mobi8-ebook", "application/vnd.amazon.ebook", "application/x-mobi8-ebook")),
+    AZW4("AZW4", listOf(".azw4"), emptyList()),
     MOBI("MOBI", listOf(".mobi", ".prc"), listOf("application/x-mobipocket-ebook")),
     LIT("LIT", listOf(".lit"), listOf("application/x-ms-reader")),
     DOCX("DOCX", listOf(".docx"), listOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")),

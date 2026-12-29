@@ -3,7 +3,8 @@
 ## What this is
 
 An own Android app, not a fork: what desktop Calibre did for 白い熊’s bought ebooks, done on the
-phone. A PDF or a DjVu gets its metadata edited and is saved under the templated name. Any other
+phone. A PDF or a DjVu gets its metadata edited and is saved under the templated name (so does
+the PDF a Kindle print replica, AZW4, wraps). Any other
 ebook (EPUB, FB2/FB2.ZIP, MOBI/AZW3, LIT, DOCX/ODT/RTF/DOC, HTML/HTMLZ, TXT) gets its metadata
 edited, is converted to a normalised EPUB, and is saved under the templated name — ready for
 白い熊 書籍閲覧.
@@ -248,5 +249,26 @@ stages are in.
   that opens a result with DjVuLibre as a second opinion (its source is
   `.scratch/djvu-check.c`); `RealBooksTest.theLibrarysDjvus` runs every DjVu of
   `library.dir` through the writer.
+- **A Kindle print replica (AZW4) is the PDF it wraps** (`core/…/input/KindleReplica.kt`,
+  `Convert.unwrapped`; 白い熊, 2026-12-29): the PDF is taken out when the book is opened — in
+  the form and in a batch alike —, no byte of it changed, and from then on the book is a PDF
+  (`Opened.replica`). It is always a new book where it is saved: the Kindle file is only read,
+  and its origin in one of the two directories is dropped, so that it is never written into or
+  renamed. Only a book that is stored plain and not locked is told as a replica; a locked one
+  stays a Kindle book and is refused when converted. A replica with more than one table is
+  left alone. `RealBooksTest.theLibrarysPrintReplicas` runs the real ones.
+- **A PDF’s cover is its first page** (白い熊, 2026-12-29): the form shows it
+  (`Convert.firstPage`), and a picture chosen for it becomes the first page at the save —
+  in front of the first page, or in its place (`core/…/pdf/PdfCover.kt`,
+  `PdfWriter.update(cover = …)`). This is the one thing that changes what a PDF’s pages are,
+  and it is done as the metadata is: appended, no byte of the file changed. In front, the
+  root of the page tree is written anew and the page labels are moved one on; in place, the
+  first page’s own object number is written anew, so that what names the first page still
+  finds it. **A PDF with its maker’s restrictions gets no cover** (`PdfTrouble.RESTRICTED`).
+  The update is read back — first page, picture, count — before it is handed out.
+  `RealBooksTest.theLibrarysPdfsTakeACover` runs every real PDF both ways; `SEHON_PDF_OUT`
+  keeps results for Poppler, MuPDF and Ghostscript to open.
+- **A tap on the cover in the form shows it full screen** (`CoverView` in
+  `ui/BookFormScreen.kt`; 白い熊, 2026-12-29); the pill beneath it chooses another picture.
 - Nothing is copied from 白い熊 書籍閲覧 (AGPL). Parts taken from 白い熊 読書 (GPL-3.0, libmobi
   LGPL-3+) keep their licence headers and are listed in `licenses/NOTICE.txt`.

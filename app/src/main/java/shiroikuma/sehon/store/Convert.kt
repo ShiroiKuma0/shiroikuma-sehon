@@ -15,6 +15,7 @@ import shiroikuma.sehon.core.epub.EpubProblem
 import shiroikuma.sehon.core.epub.EpubTrouble
 import shiroikuma.sehon.core.input.BookKind
 import shiroikuma.sehon.core.input.Fb2ToEpub
+import shiroikuma.sehon.core.input.KindleReplica
 import shiroikuma.sehon.core.input.LitToEpub
 import shiroikuma.sehon.mobi.LibMobi
 import shiroikuma.sehon.core.epub.NormaliseOptions
@@ -47,7 +48,24 @@ object Convert {
     private val TAGS = Regex("<[^>]*>")
 
     /** The kinds of book the app converts to an EPUB. */
-    val KINDS = setOf(BookKind.EPUB, BookKind.FB2, BookKind.FB2_ZIP, BookKind.MOBI, BookKind.AZW3, BookKind.LIT, BookKind.DOCX, BookKind.ODT, BookKind.RTF, BookKind.DOC, BookKind.HTMLZ, BookKind.HTML, BookKind.TXT)
+    val KINDS = setOf(BookKind.EPUB, BookKind.FB2, BookKind.FB2_ZIP, BookKind.MOBI, BookKind.AZW3, BookKind.AZW4, BookKind.LIT, BookKind.DOCX, BookKind.ODT, BookKind.RTF, BookKind.DOC, BookKind.HTMLZ, BookKind.HTML, BookKind.TXT)
+
+    /**
+     * What is worked on for the book in [copy], the app's own copy of a file of [kind]. A Kindle
+     * print replica is a PDF in a Kindle wrapper: the PDF is taken out, beside the copy, and the
+     * book is a PDF from then on. Every other book is the copy itself. A locked Kindle book is
+     * never told as a replica; it stays what it was and is refused when it is converted.
+     */
+    fun unwrapped(context: Context, copy: File, kind: BookKind): Pair<File, BookKind> {
+        if (kind != BookKind.AZW4 && kind != BookKind.AZW3 && kind != BookKind.MOBI) return copy to kind
+        if (!KindleReplica.isOne(copy)) return copy to kind
+        val pdf = File(copy.parentFile, copy.nameWithoutExtension + "-replica.pdf")
+        val taken = KindleReplica.pdf(copy, pdf)
+        Diag.note(context, DiagKind.PDF, "print replica: kind=${kind.label} bytes=${copy.length()} → pdf ${if (taken) pdf.length() else -1}")
+        if (!taken) return copy to kind
+        copy.delete()
+        return pdf to BookKind.PDF
+    }
 
     /** The book in [source], of [kind], as a plain EPUB in [plain]: what the normaliser then works on. */
     private fun plain(context: Context, source: File, kind: BookKind, plain: File) {
@@ -59,7 +77,7 @@ object Convert {
             BookKind.DOCX, BookKind.ODT, BookKind.RTF, BookKind.DOC -> shiroikuma.sehon.core.input.OfficeToEpub.convert(kind, source, plain)
             BookKind.HTML, BookKind.HTMLZ -> shiroikuma.sehon.core.input.HtmlToEpub.convert(source, kind == BookKind.HTMLZ, plain)
             BookKind.TXT -> shiroikuma.sehon.core.input.TextToEpub.convert(source, plain)
-            BookKind.MOBI, BookKind.AZW3 -> when (val code = LibMobi.convert(source.path, plain.path)) {
+            BookKind.MOBI, BookKind.AZW3, BookKind.AZW4 -> when (val code = LibMobi.convert(source.path, plain.path)) {
                 LibMobi.OK -> Unit
                 LibMobi.LOCKED -> throw EpubProblem(EpubTrouble.DRM_KINDLE, "the book is locked")
                 else -> throw java.io.IOException(when (code) { LibMobi.NO_FILE -> "the file cannot be opened"; LibMobi.NO_BOOK -> "the file is no Kindle book that can be read"; LibMobi.NO_TEXT -> "the text of the book cannot be read"; else -> "the book could not be written (libmobi $code)" })
@@ -145,6 +163,28 @@ object Convert {
         val plain = File(File(context.cacheDir, "outgoing").apply { mkdirs() }, "cover-plain.epub")
         try { plain(context, file, kind, plain); coverOf(plain) } finally { plain.delete() }
     }.getOrNull()
+
+    /**
+     * The first page of the PDF in [file] as a picture — a PDF's cover —, on white, its longer
+     * side no longer than a cover's; null for a file the phone cannot draw.
+     */
+    fun firstPage(file: File): Bitmap? = runCatching {
+        android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            android.graphics.pdf.PdfRenderer(pfd).use { renderer ->
+                if (renderer.pageCount < 1) return@runCatching null
+                renderer.openPage(0).use { page ->
+                    val scale = COVER_SIDE.toFloat() / maxOf(page.width, page.height, 1)
+                    val picture = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    picture.eraseColor(PAPER)
+                    page.render(picture, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    picture
+                }
+            }
+        }
+    }.getOrNull()
+
+    /** Whether the PDF in [file] carries restrictions of its maker: such a file keeps its pages, and gets no cover. */
+    fun restricted(file: File): Boolean = runCatching { shiroikuma.sehon.core.pdf.PdfFile(file).use { shiroikuma.sehon.core.pdf.PdfDocument(it).restricted } }.getOrDefault(false)
 
     private fun coverOf(epub: File): ByteArray? = EpubBook(epub).use { book -> book.coverItem?.let { book.bytes(it.path) } }
 

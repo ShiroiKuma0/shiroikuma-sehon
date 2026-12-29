@@ -17,6 +17,11 @@ import shiroikuma.sehon.core.meta.FileName
  * A file that carries restrictions of its maker and opens without a password is written to like
  * any other: what is added is encrypted with the file's own key, and the encryption and the
  * restrictions stay as they are. A file that needs a password is refused.
+ *
+ * A cover ([PdfCover]) is the one thing that changes what the pages are: a page that shows the
+ * picture is added to the update, before the first page or in its place. No page of the file is
+ * touched for it either — the first page that gives way stays in the file, only named no longer.
+ * A file with restrictions gets no cover: changing its pages is what they forbid.
  */
 object PdfWriter {
     /** The bytes to append to the file, and what was done, for the diagnostics. */
@@ -33,8 +38,11 @@ object PdfWriter {
      * With [tagsOnly] the tags of [meta] are written and nothing else: the title, the authors
      * and all other metadata of the file stay to the letter — for adding tags to many books at
      * once, where no form was looked at.
+     *
+     * With [cover] the picture becomes the first page: see [PdfCover]. The page is as wide as the
+     * first page was and as high as the picture's shape asks, so that the picture fills it.
      */
-    fun update(source: PdfSource, meta: BookMeta, now: ZonedDateTime, tagsOnly: Boolean = false): Update {
+    fun update(source: PdfSource, meta: BookMeta, now: ZonedDateTime, tagsOnly: Boolean = false, cover: PdfCover? = null): Update {
         val document = PdfDocument(source)
         document.encryption()?.let { throw PdfProblem(it, if (it == PdfTrouble.DRM) "locked by a rights handler" else "needs a password") }
         val crypt = document.crypt
@@ -44,6 +52,14 @@ object PdfWriter {
         var next = document.size
         val infoNumber = oldInfo?.first?.number ?: next++
         val xmpNumber = oldXmp?.number ?: next++
+        // The cover: the picture, the page that shows it, and what must name that page.
+        val shape = cover?.let { PdfCover.shape(it.jpeg) ?: throw PdfProblem(PdfTrouble.DAMAGED, "the cover is no JPEG a PDF takes") }
+        if (cover != null && crypt != null) throw PdfProblem(PdfTrouble.RESTRICTED, "a file with restrictions gets no cover")
+        val first = if (cover != null) PdfPages.first(document) else null
+        val pagesBefore = first?.let { PdfPages.count(document, it.rootDict) }
+        val imageNumber = if (cover != null) next++ else -1
+        val drawingNumber = if (cover != null) next++ else -1
+        val coverNumber = when { cover == null -> -1; cover.replace -> first!!.page.number; else -> next++ }
 
         val title = FileName.title(meta)
         val authors = meta.authors.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" & ")
@@ -70,10 +86,50 @@ object PdfWriter {
         objects.add(Triple(xmpNumber, xmpGeneration, ByteArrayOutputStream().also {
             it.ascii("<< /Type /Metadata /Subtype /XML /Length ${block.size} >>\nstream\n"); it.write(block); it.ascii("\nendstream")
         }.toByteArray()))
-        if (oldXmp == null) {
-            // The catalog names no metadata yet: it is written again, whole, with the name of the new block.
-            dictionary(catalog.copy().also { it["Metadata"] = PdfRef(xmpNumber, 0) }, catalogRef.number, document.generation(catalogRef.number, catalogRef.generation))
+        var newCatalog: PdfDict? = null
+        // The catalog names no metadata yet: it is written again, whole, with the name of the new block.
+        if (oldXmp == null) newCatalog = catalog.copy().also { it["Metadata"] = PdfRef(xmpNumber, 0) }
+        if (cover != null && shape != null && first != null) {
+            fun raw(number: Int, generation: Int, head: String, data: ByteArray) = objects.add(Triple(number, generation, ByteArrayOutputStream().also {
+                it.ascii("<< $head /Length ${data.size} >>\nstream\n"); it.write(data); it.ascii("\nendstream")
+            }.toByteArray()))
+            // As wide as the first page shows, and as high as the picture's shape asks; never beyond what a page may measure.
+            var width = (first.width ?: 595.0).coerceIn(72.0, 14400.0)
+            var height = width * shape.height / shape.width
+            if (height > 14400.0) { width *= 14400.0 / height; height = 14400.0 }
+            val w = PdfPages.plain(width); val h = PdfPages.plain(height)
+            raw(imageNumber, 0, "/Type /XObject /Subtype /Image /Width ${shape.width} /Height ${shape.height} /ColorSpace ${if (shape.components == 1) "/DeviceGray" else "/DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode", cover.jpeg)
+            raw(drawingNumber, 0, "", "q $w 0 0 $h 0 0 cm /SkCover Do Q".toByteArray(Charsets.ISO_8859_1))
+            // The page says everything itself: nothing of the node above it — a box, a turn — is to reach it.
+            val page = PdfDict()
+            page["Type"] = PdfName("Page")
+            page["Parent"] = if (cover.replace) first.parent else first.root
+            val box = PdfArray(listOf(PdfNumber("0"), PdfNumber("0"), PdfNumber(w), PdfNumber(h)))
+            page["MediaBox"] = box
+            page["CropBox"] = box
+            page["Rotate"] = PdfNumber("0")
+            page["Resources"] = PdfDict().also { r -> r["XObject"] = PdfDict().also { x -> x["SkCover"] = PdfRef(imageNumber, 0) } }
+            page["Contents"] = PdfRef(drawingNumber, 0)
+            val coverGeneration = if (cover.replace) document.generation(coverNumber, first.page.generation) else 0
+            dictionary(page, coverNumber, coverGeneration)
+            if (!cover.replace) {
+                // The tree's root lists the new page first and counts one more.
+                val kids = (document.resolve(first.rootDict["Kids"]) as? PdfArray)?.items ?: throw PdfProblem(PdfTrouble.DAMAGED, "the pages cannot be followed: the tree lists none")
+                val count = pagesBefore ?: throw PdfProblem(PdfTrouble.DAMAGED, "the pages cannot be followed: the tree does not count them")
+                val root = first.rootDict.copy()
+                root["Kids"] = PdfArray(listOf<PdfValue>(PdfRef(coverNumber, 0)) + kids)
+                root["Count"] = PdfNumber((count + 1).toString())
+                dictionary(root, first.root.number, document.generation(first.root.number, first.root.generation))
+                // Where the book labels its pages, every label stays with its page: the cover gets one of its own before them.
+                PdfPages.labels(document, catalog)?.let { labels ->
+                    val nums = ArrayList<PdfValue>()
+                    nums.add(PdfNumber("0")); nums.add(PdfDict().also { it["P"] = PdfString(PdfCover.LABEL.toByteArray(Charsets.ISO_8859_1)) })
+                    labels.forEach { (index, label) -> nums.add(PdfNumber((index + 1).toString())); nums.add(label) }
+                    newCatalog = (newCatalog ?: catalog.copy()).also { it["PageLabels"] = PdfDict().also { d -> d["Nums"] = PdfArray(nums) } }
+                }
+            }
         }
+        newCatalog?.let { dictionary(it, catalogRef.number, document.generation(catalogRef.number, catalogRef.generation)) }
         objects.sortBy { it.first }
 
         val out = ByteArrayOutputStream()
@@ -145,7 +201,18 @@ object PdfWriter {
         val written = runCatching { (check.info()?.second?.get(key) as? PdfString)?.let { PdfText.decode(it.bytes) }.orEmpty() }.getOrDefault("\u0000")
         val read = runCatching { check.xmp() }.getOrNull()
         if (written != (if (tagsOnly) tags else title).filter { it >= ' ' }.trim() || read == null || !read.contentEquals(xmp)) throw PdfProblem(PdfTrouble.DAMAGED, "the update does not read back as written")
-        return Update(tail, document.notes + "written=${offsets.keys.sorted()} catalog=${oldXmp == null} info=${oldInfo == null} restricted=${crypt != null} bytes=${tail.size}")
+        if (cover != null) {
+            // The cover is read back as well: the first page must be the new one, show the picture as it was given, and the count must be right.
+            val good = runCatching {
+                val front = PdfPages.first(check)
+                val drawing = front.pageDict["Contents"] as? PdfRef
+                val picture = check.load(imageNumber)
+                front.page.number == coverNumber && drawing?.number == drawingNumber && picture != null && check.raw(picture).contentEquals(cover.jpeg) &&
+                    PdfPages.count(check, front.rootDict) == pagesBefore?.plus(if (cover.replace) 0 else 1)
+            }.getOrDefault(false)
+            if (!good) throw PdfProblem(PdfTrouble.DAMAGED, "the cover does not read back as written")
+        }
+        return Update(tail, document.notes + "written=${offsets.keys.sorted()} catalog=${newCatalog != null} info=${oldInfo == null} restricted=${crypt != null} cover=${if (cover == null) "none" else if (cover.replace) "replaced" else "in front"} bytes=${tail.size}")
     }
 
     /** The file's identifier with its second half made new, as an update should; the first half, which the file is known by, stays. */

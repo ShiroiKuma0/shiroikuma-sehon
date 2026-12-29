@@ -63,6 +63,91 @@ class RealBooksTest {
      * "sehon.pdf.out" set, some of the smaller ones are written out whole, numbered, with the
      * path of their original beside them, for a look with other programs.
      */
+    /**
+     * Every Kindle print replica (AZW4) of the library and of "pdfs.dir": the PDF is taken out,
+     * must lie in the Kindle file byte for byte, and must take the metadata like any PDF.
+     */
+    @Test fun theLibrarysPrintReplicas() {
+        val files = listOfNotNull(directory("sehon.library.dir"), directory("sehon.pdfs.dir"))
+            .flatMap { it.walkTopDown().maxDepth(4).filter { f -> f.isFile && BookKind.of(f.name) == BookKind.AZW4 }.sortedBy { f -> f.path }.toList() }
+        assumeTrue(files.isNotEmpty())
+        val meta = BookMeta(title = "Tichý přístav, the", authors = listOf("Ann Example"), tags = listOf("history"), language = "ces", year = 2024)
+        val now = java.time.ZonedDateTime.parse("2026-12-29T22:30:00+01:00")
+        val out = File.createTempFile("sehon", ".pdf")
+        val counts = java.util.TreeMap<String, Int>()
+        try {
+            files.forEach { file ->
+                val outcome = try {
+                    when {
+                        !shiroikuma.sehon.core.input.KindleReplica.isOne(file) -> "no replica that can be read"
+                        !shiroikuma.sehon.core.input.KindleReplica.pdf(file, out) -> "not taken out"
+                        else -> PdfFile(out).use { source ->
+                            val update = PdfWriter.update(source, meta, now)
+                            val after = PdfMeta.of(PdfDocument(PdfJoined(source, update.tail)))
+                            if (after.title == meta.title && after.authors == meta.authors) "taken out and written" else "written, not read back"
+                        }
+                    }
+                } catch (e: PdfProblem) { "pdf " + e.trouble.name.lowercase() } catch (e: Throwable) { "crash: " + e.javaClass.simpleName }
+                counts.merge(outcome, 1, Int::plus)
+            }
+        } finally { out.delete() }
+        println("print replicas: ${files.size}; $counts")
+        assertTrue(counts.keys.none { it.startsWith("crash") || it == "not taken out" || it == "written, not read back" })
+    }
+
+    /**
+     * Every PDF of the library and of "pdfs.dir" takes a cover, in front of its first page and in
+     * its place — or says why not. A file with its maker's restrictions must be refused. With
+     * "sehon.pdf.out" a few results are written out whole, for other programs to open.
+     */
+    @Test fun theLibrarysPdfsTakeACover() {
+        val files = listOfNotNull(directory("sehon.library.dir"), directory("sehon.pdfs.dir"))
+            .flatMap { it.walkTopDown().maxDepth(4).filter { f -> f.isFile && f.length() > 0 && f.name.endsWith(".pdf", ignoreCase = true) }.sortedBy { f -> f.path }.toList() }
+        assumeTrue(files.isNotEmpty())
+        val picture = java.io.ByteArrayOutputStream().also { out ->
+            val image = java.awt.image.BufferedImage(600, 900, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            for (x in 0 until 600) for (y in 0 until 900) image.setRGB(x, y, if (y < 300) 0x224466 else if ((x / 50 + y / 50) % 2 == 0) 0xDDCCBB else 0x886644)
+            javax.imageio.ImageIO.write(image, "jpg", out)
+        }.toByteArray()
+        val meta = BookMeta(title = "Tichý přístav", authors = listOf("Ann Example"), language = "ces", year = 2024)
+        val now = java.time.ZonedDateTime.parse("2026-12-29T23:30:00+01:00")
+        val out = System.getProperty("sehon.pdf.out")?.let(::File)?.also { it.mkdirs() }
+        val counts = java.util.TreeMap<String, Int>()
+        val reasons = java.util.TreeMap<String, Int>()
+        var copies = 0
+        val started = System.currentTimeMillis()
+        files.forEachIndexed { n, file ->
+            for (replace in listOf(false, true)) {
+                val how = if (replace) "in place" else "in front"
+                val outcome = try {
+                    PdfFile(file).use { source ->
+                        val restricted = runCatching { PdfDocument(source).restricted }.getOrDefault(false)
+                        try {
+                            val update = PdfWriter.update(source, meta, now, cover = shiroikuma.sehon.core.pdf.PdfCover(picture, replace))
+                            if (restricted) "RESTRICTED BUT WRITTEN" else {
+                                if (out != null && file.length() < 6_000_000 && n % 40 == 0 && copies < 60) {
+                                    copies++
+                                    File(out, "real-cover-$copies.pdf").outputStream().use { o -> file.inputStream().use { it.copyTo(o) }; o.write(update.tail) }
+                                }
+                                "written"
+                            }
+                        } catch (e: PdfProblem) {
+                            if (e.trouble == PdfTrouble.DAMAGED) reasons.merge(e.message.orEmpty().replace(Regex("\\d+"), "N").take(70), 1, Int::plus)
+                            e.trouble.name.lowercase()
+                        }
+                    }
+                } catch (e: Throwable) {
+                    reasons.merge("crash: " + e.javaClass.simpleName, 1, Int::plus)
+                    "crashed"
+                }
+                counts.merge("$how: $outcome", 1, Int::plus)
+            }
+        }
+        println("PDF covers: ${files.size} files in ${(System.currentTimeMillis() - started) / 1000} s; $counts; written out $copies")
+        if (reasons.isNotEmpty()) println("PDF covers, why not: $reasons")
+        assertTrue(counts.keys.none { it.endsWith("crashed") || it.endsWith("RESTRICTED BUT WRITTEN") })
+    }
+
     @Test fun theLibrarysPdfs() {
         val files = listOfNotNull(directory("sehon.library.dir"), directory("sehon.pdfs.dir"))
             .flatMap { it.walkTopDown().maxDepth(4).filter { f -> f.isFile && f.length() > 0 && f.name.endsWith(".pdf", ignoreCase = true) }.sortedBy { f -> f.path }.toList() }

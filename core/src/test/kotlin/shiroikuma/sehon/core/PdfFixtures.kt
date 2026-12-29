@@ -69,6 +69,25 @@ object PdfFixtures {
         out.toByteArray().let { if (newlineAtEnd) it else it.copyOf(it.size - 1) }
     }
 
+    /**
+     * Three pages under two nodes: the first two take their box and a quarter turn from the node
+     * above them, and the catalog labels the pages through a tree of its own.
+     */
+    fun nested(): ByteArray = Builder().run {
+        text("%PDF-1.4\n")
+        obj(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Kids [8 0 R] >> >>")
+        obj(2, "<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 3 >>")
+        obj(5, "<< /Type /Pages /Parent 2 0 R /Kids [3 0 R 6 0 R] /Count 2 /MediaBox [0 0 400 200] /Rotate 90 >>")
+        obj(3, "<< /Type /Page /Parent 5 0 R >>")
+        obj(6, "<< /Type /Page /Parent 5 0 R >>")
+        obj(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>")
+        obj(4, INFO)
+        obj(8, "<< /Nums [0 << /S /r >> 2 << /S /D /St 1 >>] >>")
+        val at = table(offsets.keys.toList(), "/Size 9 /Root 1 0 R /Info 4 0 R")
+        end(at)
+        out.toByteArray()
+    }
+
     /** A classic file with [junk] bytes before its header, which its offsets do not count. */
     fun shifted(junk: Int = 37): ByteArray = ByteArray(junk) { 'x'.code.toByte() } + classic()
 

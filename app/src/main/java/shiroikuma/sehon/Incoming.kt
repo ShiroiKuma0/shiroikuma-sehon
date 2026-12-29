@@ -28,8 +28,9 @@ import shiroikuma.sehon.store.Settings
  * book it is — null for none the app takes. [file] is the app's own copy of it, which the form
  * and the conversion read; [meta] is what the file and its name say about the book. [origin] is
  * the directory a book the app made was opened from again, for editing; null for any other file.
+ * [replica]: the file is a Kindle print replica, and [file] and [kind] are the PDF taken out of it.
  */
-class Opened(val uri: Uri, val name: String, val bytes: Long, val type: String?, val kind: BookKind?, val file: File? = null, val meta: BookMeta = BookMeta(), val origin: Place? = null)
+class Opened(val uri: Uri, val name: String, val bytes: Long, val type: String?, val kind: BookKind?, val file: File? = null, val meta: BookMeta = BookMeta(), val origin: Place? = null, val replica: Boolean = false)
 
 /**
  * What was opened last — through the app's own picker, shared to it, or opened with it — and waits
@@ -89,6 +90,7 @@ object Incoming {
         // The book is copied into the app's own cache and read there: what it says of itself fills the form.
         val app = context.applicationContext
         val mine = ++turn
+        val named: BookKind = kind
         val table = Settings.languages
         val known = Library.vocabulary.tags.keys.toSet()
         val sentence = Settings.on(SetFlag.SENTENCE_CASE)
@@ -100,14 +102,18 @@ object Incoming {
                 val target = File(dir, "book." + (name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(8).ifEmpty { "bin" }))
                 app.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
                 target
-            }.getOrNull()
+            }.getOrNull()?.let { shiroikuma.sehon.store.Convert.unwrapped(app, it, named) }
+            // A print replica is the PDF it wraps from here on. It is a new book wherever it is saved: the Kindle file is no file to write into or to rename.
+            val file = copy?.first
+            val kind = copy?.second ?: named
+            val replica = kind != named
             // An EPUB's own text says which words of the title are names: only with it does a title lose capitals.
-            val capitals = if (sentence && kind == BookKind.EPUB && copy != null) Capitals.ofEpub(copy) else null
-            val meta = runCatching { Prefill.of(copy, name, kind, table, known, sentence, article, capitals) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
+            val capitals = if (sentence && kind == BookKind.EPUB && file != null) Capitals.ofEpub(file) else null
+            val meta = runCatching { Prefill.of(file, name, kind, table, known, sentence, article, capitals) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
             main.post {
                 if (mine != turn) return@post
                 reading = null
-                book = Opened(uri, name, copy?.length() ?: bytes, mime, kind, copy, meta, origin)
+                book = Opened(uri, name, file?.length() ?: bytes, mime, kind, file, meta, origin.takeUnless { replica }, replica)
             }
         }
     }

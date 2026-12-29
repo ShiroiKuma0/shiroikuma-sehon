@@ -612,7 +612,6 @@
     <string name="into_djvu">ページは 1 バイトも変わりません。書誌情報だけが新しくなります。</string>
     <string name="into_epub">本文も中のほかのファイルも、1 バイトも変わりません。</string>
     <string name="into_go">書き込む</string>
-    <string name="form_cover_note">表紙をタップすると、端末の画像に替えられます。画像は正しい向きに直し、表紙に必要な大きさまで縮めて、変換または保存のときに本へ入れます。</string>
     <string name="form_convert_note">本を変換して結果を表示します。指示があるまで何も保存しません。</string>
     <string name="form_converting">変換中…</string>
     <string name="saved_epub_text">白い熊 書籍閲覧向けに変換した本を%1$sに保存しました。</string>
@@ -746,4 +745,15 @@
     <string name="set_lookup_openbd">openBD</string>
     <string name="set_lookup_openbd_note">openbd.jp — 日本で出版された本。出版社による書誌情報です。ISBN でのみ検索できます。表紙がある本もあります。</string>
     <string name="lookup_needs_isbn">問い合わせていません。ISBN でのみ検索できます。</string>
+    <string name="form_cover_note">表紙をタップすると全画面で見られます。「画像を選ぶ」で端末の画像に替えられます。画像は正しい向きに直し、表紙に必要な大きさまで縮めて、変換または保存のときに本へ入れます。</string>
+    <string name="form_source_replica">Kindle のプリントレプリカです。Kindle 形式に包まれた PDF をそのまま取り出します。ページはそのままで、書誌情報を書き込み、下の名前で保存します。元の Kindle ファイルには手を加えません。</string>
+    <string name="cover_is_first_page">最初のページ</string>
+    <string name="cover_pdf_none">最初のページを表示できません。</string>
+    <string name="cover_pdf_leave">そのままにする</string>
+    <string name="cover_pdf_where">画像の入れ方</string>
+    <string name="cover_pdf_front">最初のページの前に入れる</string>
+    <string name="cover_pdf_replace">最初のページと入れ替える</string>
+    <string name="form_cover_note_pdf">PDF の表紙は最初のページです。タップすると全画面で見られます。「画像を選ぶ」で、保存のときに端末の画像を最初のページにできます。最初のページの前に入れるか、最初のページと入れ替えるかを選べます。前に入れると、すべてのページが 1 ページ後ろへずれます。白い熊 書籍閲覧 がこの PDF の読書位置・ハイライト・メモをすでに保存している場合、それらは 1 ページ手前を指すようになります。入れ替えると、元の最初のページは表示されなくなります。</string>
+    <string name="form_cover_note_locked">PDF の表紙は最初のページです。タップすると全画面で見られます。この PDF には作成者による制限が付いています。書誌情報は書き込みますが、ページには手を加えないため、画像は入れられません。</string>
+    <string name="pdf_refused_restricted">この PDF には作成者による制限が付いています。ページには手を加えないため、表紙は入れられません。新しい表紙なしで保存してください。書誌情報は書き込めます。</string>
 </resources>

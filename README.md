@@ -19,7 +19,9 @@ Jetpack Compose. Everything it does to a book happens on the phone.
 ## What it is for
 
 - **A PDF or a DjVu** keeps its pages as they are. Its metadata is edited, and it is saved
-  under the templated name.
+  under the templated name. A PDF’s cover is its first page: a picture from the phone can be
+  put in front of it, or in its place. A Kindle print replica (AZW4) is a PDF in a Kindle wrapper: the PDF
+  is taken out as it is and treated the same way.
 - **Every other ebook** — EPUB, FB2 and FB2.ZIP, MOBI and AZW3, LIT, DOCX, ODT, RTF, DOC, HTML, HTMLZ,
   TXT — gets its metadata edited, is converted to a normalised EPUB, and is saved under the
   templated name. The converter strips what a shop’s file brings along: it writes no colour of its

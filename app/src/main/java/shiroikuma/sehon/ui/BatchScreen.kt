@@ -99,6 +99,7 @@ fun BatchScreen() {
     BackHandler(onBack = ::leave)
     val ready = items.filter { it.on && it.state == Batch.State.READY && it.file != null }
     val trees = remember { Place.entries.associateWith { it.tree(context) } }
+    val reader = remember { runCatching { context.packageManager.getLaunchIntentForPackage(READER) }.getOrNull() }
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
         TitleBar(stringResource(R.string.batch_title, items.size), ::leave)
         Column(Modifier.padding(horizontal = SK_EDGE)) {
@@ -124,6 +125,10 @@ fun BatchScreen() {
                                 onLongClick = { if (trees[place] == null) SkToast.show(unset, long = true) }) { Batch.run(context, place) }
                         }
                         SkPill(stringResource(R.string.fix_set_all), opens = true, icon = Icons.Rounded.Checklist, iconTint = SkUi.color(SkRole.LIBRARY_SELECT_ICON), enabled = ready.isNotEmpty()) { forAll = true }
+                        // After a run the reader the books are made for is brought to the front on a tap; it is sent no file, which would make it a second copy.
+                        if (Batch.done && reader != null && items.any { it.state == Batch.State.SAVED }) SkPill(stringResource(R.string.saved_open_reader), icon = Icons.AutoMirrored.Rounded.MenuBook, iconTint = SkUi.color(SkRole.KIND_EPUB)) {
+                            Batch.close(context); runCatching { context.startActivity(reader) }
+                        }
                         SkPill(stringResource(R.string.batch_close), main = Batch.done) { Batch.close(context) }
                     }
                 }

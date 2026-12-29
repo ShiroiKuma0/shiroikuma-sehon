@@ -125,7 +125,7 @@ class RealEpubsTest {
         }
         (samples?.listFiles().orEmpty().toList() + documents?.listFiles().orEmpty().toList() + library?.listFiles().orEmpty().toList()).filter { it.isFile }.sortedBy { it.length() }.forEach { file ->
             val kind = BookKind.of(file.name) ?: return@forEach
-            if (kind == BookKind.EPUB || kind == BookKind.MOBI || kind == BookKind.AZW3 || kind.keeps) return@forEach
+            if (kind == BookKind.EPUB || kind == BookKind.MOBI || kind == BookKind.AZW3 || kind == BookKind.AZW4 || kind.keeps) return@forEach
             val made = File.createTempFile("sehon-kind", ".epub")
             try {
                 val started = System.nanoTime()

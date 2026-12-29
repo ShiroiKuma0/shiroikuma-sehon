@@ -122,11 +122,13 @@ object Batch {
                         val target = File(dir, "$n." + (name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(8).ifEmpty { "bin" }))
                         app.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
                         target
-                    }.getOrNull()
+                    }.getOrNull()?.let { Convert.unwrapped(app, it, kind) }
                     if (copy == null) Item(n, name, bytes, kind, null, BookMeta(), on = false, state = State.FAILED, reason = NO_COPY) else {
-                        val capitals = if (sentence && kind == BookKind.EPUB) Capitals.ofEpub(copy) else null
-                        val meta = runCatching { Prefill.of(copy, name, kind, table, known, sentence, article, capitals) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
-                        Item(n, name, copy.length(), kind, copy, meta)
+                        // A print replica is the PDF it wraps from here on.
+                        val (file, kind) = copy
+                        val capitals = if (sentence && kind == BookKind.EPUB) Capitals.ofEpub(file) else null
+                        val meta = runCatching { Prefill.of(file, name, kind, table, known, sentence, article, capitals) }.getOrElse { BookMeta(title = BookKind.stem(name)) }
+                        Item(n, name, file.length(), kind, file, meta)
                     }
                 }
                 synchronized(lock) { items = items + item }

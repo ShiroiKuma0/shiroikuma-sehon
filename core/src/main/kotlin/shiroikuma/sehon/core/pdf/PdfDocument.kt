@@ -325,7 +325,7 @@ class PdfDocument(private val source: PdfSource) {
     }
 
     /** The bytes of a stream as the file holds them. */
-    private fun raw(obj: PdfObject): ByteArray {
+    internal fun raw(obj: PdfObject): ByteArray {
         val length = (resolve(obj.dict?.get("Length")) as? PdfNumber)?.long
         if (length != null && length in 0..(1L shl 30) && obj.streamStart + length <= source.length) {
             val bytes = source.read(obj.streamStart, length.toInt())

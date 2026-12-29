@@ -1,5 +1,66 @@
 # 白い熊 製本 — changelog
 
+## 0.5.0+000 — 2026-12-29
+
+### 白い熊 製本
+
+- **A PDF shows its cover — its first page — in “Book details”** (白い熊, 2026-12-29: “PDFs
+  should also show the cover-the first page, and enable fullscreen view.”). The phone draws
+  the page (`Convert.firstPage`, Android’s `PdfRenderer`); a tap shows it full screen, as for
+  every other kind.
+- **A picture can become a PDF’s cover** (白い熊: “importing an image and either replacing
+  the first page with it, or putting the new image in front”). “Choose a picture” takes one
+  from the phone; two pills say where it goes — “In front of the first page” (the default) or
+  “In place of the first page” — and the save writes it together with the metadata
+  (`core/…/pdf/PdfCover.kt`, `PdfWriter.update(cover = …)`). The picture goes in as the JPEG
+  it is, on a page as wide as the first page shows and as high as the picture’s shape asks,
+  which says its box and its turn itself. Like the metadata, the cover is appended: no byte
+  of the file is changed.
+  - In front: the root of the page tree lists the new page first and counts one more. Where
+    the book labels its pages, every label stays with its page and the cover gets the label
+    “Cover”. Every page stands one further back, which the form says: a place, highlights or
+    notes 白い熊 書籍閲覧 keeps for the PDF then point one page early.
+  - In place: the first page’s own object is written anew as the cover, so whatever names
+    that page — the outline, a link — still finds the first page. The old page stays in the
+    file, shown no longer.
+  - The update is read back before it is handed out: the first page must be the new one, the
+    picture must lie there byte for byte, and the pages must count as expected.
+  - “Look up” offers a catalogue’s cover for a PDF as well.
+- **A PDF with its maker’s restrictions gets no cover**: changing the pages is what such
+  restrictions forbid. The pill is off, the note says why, the writer refuses
+  (`PdfTrouble.RESTRICTED`); its metadata is written as before.
+- Tests: `PdfCoverTest` on made-up files (classic, stream and hybrid tables, a nested tree
+  with a turned first page and labels, a cover twice over); Poppler, MuPDF and Ghostscript
+  open every result. `RealBooksTest.theLibrarysPdfsTakeACover`: of 2584 real PDFs, 2510 take
+  a cover both ways, the 64 restricted ones are refused, and the 10 the metadata writer
+  refuses as damaged are refused here too.
+
+## 0.4.2+000 — 2026-12-29
+
+### 白い熊 製本
+
+- **A Kindle print replica (AZW4) is taken** (白い熊, 2026-12-29, on a file the app refused as
+  “Not a book this app takes”). Such a book is a PDF in a Kindle wrapper: when it is opened
+  the PDF is taken out as it lies there, no byte changed, and the book is a PDF from then on
+  — its metadata is written and it is saved under the templated name, alone or among several
+  books at once. The Kindle file is only read, and one opened from the Library directory is
+  neither written into nor renamed. A locked book is refused like every locked Kindle book;
+  a replica of several documents is left alone. `core/…/input/KindleReplica.kt`,
+  `Convert.unwrapped`, kind `AZW4`; `KindleReplicaTest` on made-up files, and
+  `RealBooksTest.theLibrarysPrintReplicas` on the real ones (both taken out and written).
+- **A tap on the cover in “Book details” shows it full screen** (白い熊, 2026-12-29: “tap on
+  the cover should let us view it fullscreen.”); a tap or “back” closes it. A picture of the
+  phone is put in its place with the pill “Choose a picture” beneath it, as before; the
+  field’s note says so.
+
+## 0.4.1+001 — 2026-12-29
+
+### 白い熊 製本
+
+- **After a run of several books, “Open 白い熊 書籍閲覧”** stands beside “Close” where a book
+  was saved, as it does after a save from the form. It brings 白い熊 書籍閲覧 to the front and
+  sends it no file. With this, stage 7.8 of the plan is complete.
+
 ## 0.4.1+000 — 2026-12-28
 
 ### 白い熊 製本

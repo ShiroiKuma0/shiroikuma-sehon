@@ -617,7 +617,6 @@
     <string name="into_djvu">Its pages stay as they are, byte for byte; the metadata alone is new.</string>
     <string name="into_epub">Its text and every other file in it stay byte for byte.</string>
     <string name="into_go">Write into it</string>
-    <string name="form_cover_note">Tap the cover to put a picture from the phone in its place. The picture is turned upright, made no larger than a cover needs, and goes into the book when it is converted or saved.</string>
     <string name="form_convert_note">Converts the book and shows the result. Nothing is saved before you say so.</string>
     <string name="form_converting">Converting …</string>
     <string name="saved_epub_text">The book is in the %1$s, converted for 白い熊 書籍閲覧.</string>
@@ -751,4 +750,15 @@
     <string name="set_lookup_openbd">openBD</string>
     <string name="set_lookup_openbd_note">openbd.jp — books published in Japan, as their publishers describe them. By ISBN only. Some with covers.</string>
     <string name="lookup_needs_isbn">Not asked: it finds a book by its ISBN only.</string>
+    <string name="form_cover_note">Tap the cover to see it full screen. “Choose a picture” puts a picture from the phone in its place: it is turned upright, made no larger than a cover needs, and goes into the book when it is converted or saved.</string>
+    <string name="form_source_replica">A Kindle print replica: a PDF in a Kindle wrapper. The PDF is taken out as it is — its pages stay as they are —, its metadata is written, and it is saved under the name below. The Kindle file is left untouched.</string>
+    <string name="cover_is_first_page">The first page</string>
+    <string name="cover_pdf_none">The first page cannot be shown.</string>
+    <string name="cover_pdf_leave">Leave as it is</string>
+    <string name="cover_pdf_where">Where the picture goes</string>
+    <string name="cover_pdf_front">In front of the first page</string>
+    <string name="cover_pdf_replace">In place of the first page</string>
+    <string name="form_cover_note_pdf">The cover of a PDF is its first page. Tap it to see it full screen. “Choose a picture” makes a picture from the phone the first page when the PDF is saved — in front of the first page, or in its place. In front, every page stands one further back: where 白い熊 書籍閲覧 already keeps a place, highlights or notes for this PDF, they then point one page early. In place, the page that gives way is no longer shown.</string>
+    <string name="form_cover_note_locked">The cover of a PDF is its first page. Tap it to see it full screen. This PDF carries restrictions of its maker: its metadata is written, but its pages are left as they are, so no picture is put in.</string>
+    <string name="pdf_refused_restricted">The PDF carries restrictions of its maker. Its pages are left as they are, so no cover is put in. Save it without a new cover: its metadata is still written.</string>
 </resources>

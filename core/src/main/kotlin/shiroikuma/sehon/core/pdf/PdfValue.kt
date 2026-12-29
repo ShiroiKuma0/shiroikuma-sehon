@@ -10,6 +10,8 @@ enum class PdfTrouble {
     ENCRYPTED,
     /** The file is locked to a reader program or an account. */
     DRM,
+    /** The file carries restrictions of its maker: its metadata is written, its pages are not changed. */
+    RESTRICTED,
 }
 
 /** A PDF the app refuses, with the reason for the diagnostics. */

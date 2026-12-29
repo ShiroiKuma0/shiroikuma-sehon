@@ -87,12 +87,13 @@ object Output {
      * With [replace], a file of that name takes the new bytes where it lies, once the book is
      * complete beside it. [remove] is the file the book was opened from for editing, where it is
      * to give way to the new one: it is deleted once the new one is there. [find]: see [existing].
+     * With [cover], a picture becomes the first page: the one thing that changes what the pages are.
      */
-    fun savePdf(context: Context, source: File, meta: BookMeta, name: String, tree: Uri, replace: Boolean, remove: Uri? = null, tagsOnly: Boolean = false, find: ((String) -> Uri?)? = null): Outcome {
+    fun savePdf(context: Context, source: File, meta: BookMeta, name: String, tree: Uri, replace: Boolean, remove: Uri? = null, tagsOnly: Boolean = false, find: ((String) -> Uri?)? = null, cover: shiroikuma.sehon.core.pdf.PdfCover? = null): Outcome {
         fun note(line: String) = Diag.note(context, DiagKind.PDF, line)
         if (!replace && existing(context, tree, name, find) != null) return Outcome.Exists(name)
         val update = try {
-            PdfFile(source).use { PdfWriter.update(it, meta, ZonedDateTime.now(), tagsOnly) }
+            PdfFile(source).use { PdfWriter.update(it, meta, ZonedDateTime.now(), tagsOnly, cover) }
         } catch (e: PdfProblem) {
             note("refused ${e.trouble.name.lowercase()}: ${e.message}")
             return Outcome.Refused(e.trouble)
