@@ -6,7 +6,7 @@
 
 **A bookbinder for bought ebooks, on the phone, in black and yellow: the metadata set, the file named by a template, and every book that is not a PDF or a DjVu made into one clean EPUB.**
 
-**📥 Latest release: [`0.4.1+000`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
+**📥 Latest release: [`0.5.0+000`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
 
 </div>
 
@@ -104,6 +104,14 @@ list: the file, the name it will get, a switch, a tap to edit, tags and a langua
 One run saves them; nothing that is there already is written over, and a conversion that
 does not keep every letter is not saved. A long run goes on with the window closed, behind a
 notice with “Stop”.
+
+**A PDF’s cover** (since `0.5.0+000`). “Book details” shows a PDF’s first page as its
+cover, full screen on a tap. A picture from the phone can become the first page — in front
+of it, or in its place — when the PDF is saved; it is appended like the metadata, so no byte
+of the file changes. A PDF with its maker’s restrictions keeps its pages.
+
+**Kindle print replicas** (since `0.4.2+000`). An AZW4 is a PDF in a Kindle wrapper: the PDF
+is taken out unchanged when the book is opened, and is a PDF from then on.
 
 “`CHANGELOG-shiroikuma.md`” says what each build brings.
 
