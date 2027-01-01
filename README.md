@@ -6,7 +6,7 @@
 
 **A bookbinder for bought ebooks, on the phone, in black and yellow: the metadata set, the file named by a template, and every book that is not a PDF or a DjVu made into one clean EPUB.**
 
-**📥 Latest release: [`0.5.0+000`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
+**📥 Latest release: [`0.6.0+000`](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sehon/releases)
 
 </div>
 
@@ -113,6 +113,15 @@ of the file changes. A PDF with its maker’s restrictions keeps its pages.
 **Kindle print replicas** (since `0.4.2+000`). An AZW4 is a PDF in a Kindle wrapper: the PDF
 is taken out unchanged when the book is opened, and is a PDF from then on.
 
+**A file dialog of its own** (since `0.6.0+000`). Every file and every directory is chosen in
+the app’s own dialog: five looks, the order, hidden files, the places, a path to be typed, a
+grip for a long list, and a search through every directory below the open one — by name, by
+tags, codes and years, or by a regular expression. It needs “All files access”; without it,
+Android’s picker stands in.
+
+**A share dialog of its own** (since `0.6.0+000`), for the recorded diagnostics: pills that can
+be ordered, hidden and edited — name, icon, colours —, and direct targets inside other apps.
+
 “`CHANGELOG-shiroikuma.md`” says what each build brings.
 
 - **Home** — “Open a book”, and the lists “Books made” and “Library” under the house tab bar.
@@ -123,6 +132,8 @@ is taken out unchanged when the book is opened, and is a PDF from then on.
 
 ## Permissions
 
+- **All files access** — for the app’s own file dialog and the directories chosen in it. It is
+  asked for when the app is started by hand; “Not now” goes on with Android’s picker.
 - **Notifications** — the notice of a diagnostic recording, and the notice of a long run.
 - **Network** — for “Look up” alone, and only on a tap. Nothing is sent but the ISBN, or the
   title and the first author.
