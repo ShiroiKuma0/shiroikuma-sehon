@@ -68,6 +68,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); shared(intent) }
 
     companion object {
+        /** This process has shown the screen before. Opened from the recent apps after the process has ended, the app starts anew. */
+        private var running = false
+
         /** Whether the app's own window is the one in front, where its own toast shows. */
         @Volatile
         var inFront = false
@@ -79,6 +82,9 @@ class MainActivity : ComponentActivity() {
         SkUi.init(this)
         Settings.init(this)
         MadeBooks.init(this)
+        // read before a shared book is taken, which leaves the intent as one of an ordinary start
+        val byHand = intent?.action == Intent.ACTION_MAIN && (savedInstanceState == null || !running)
+        running = true
         if (savedInstanceState == null) shared(intent)
         // The theme can only say black before any code runs; from here on the role decides.
         window.setBackgroundDrawable(ColorDrawable(SkUi.argb(SkRole.GROUND)))
@@ -120,6 +126,9 @@ class MainActivity : ComponentActivity() {
                         // The keyboard, where it is up, takes the place of the navigation bar's strip.
                         Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars.union(WindowInsets.ime)).background(navigation))
                     }
+                    shiroikuma.sehon.sk.SkShareHost()
+                    // only a start by hand asks: not one with a book from another app, not a screen that is made anew
+                    shiroikuma.sehon.sk.SkAccessAtStart(byHand)
                     SkToastHost(Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
                 }
             }

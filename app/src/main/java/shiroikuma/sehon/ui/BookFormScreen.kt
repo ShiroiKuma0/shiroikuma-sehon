@@ -4,8 +4,8 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import shiroikuma.sehon.sk.SkFileKind
+import shiroikuma.sehon.sk.rememberFileChoice
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -631,8 +631,7 @@ private fun CoverField(source: File?, kind: BookKind, chosen: String?, replace: 
         none = picture == null
     }
     val failed = stringResource(R.string.cover_failed)
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val pick = rememberFileChoice(SkFileKind.PICTURE) { uri ->
         busy = true
         scope.launch {
             val path = withContext(Dispatchers.IO) {
@@ -643,7 +642,7 @@ private fun CoverField(source: File?, kind: BookKind, chosen: String?, replace: 
             if (path != null) onChosen(path) else SkToast.show(failed, long = true)
         }
     }
-    val choose: () -> Unit = { if (!busy && source != null && !locked) runCatching { pick.launch("image/*") }.onFailure { SkToast.show(failed, long = true) } }
+    val choose: () -> Unit = { if (!busy && source != null && !locked) pick() }
     val label = stringResource(R.string.cover_choose)
     Field(stringResource(R.string.form_cover), Icons.Rounded.Image, SkRole.FORM_COVER_ICON, note = stringResource(if (!pdf) R.string.form_cover_note else if (locked) R.string.form_cover_note_locked else R.string.form_cover_note_pdf)) {
         Caption(stringResource(when {

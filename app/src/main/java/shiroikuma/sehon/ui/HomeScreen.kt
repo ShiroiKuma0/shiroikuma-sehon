@@ -1,7 +1,7 @@
 package shiroikuma.sehon.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import shiroikuma.sehon.sk.SkFileKind
+import shiroikuma.sehon.sk.rememberFilesChoice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -139,9 +139,9 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     // How far the head was pushed away is kept with the rest of the screen.
     val head = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<Head, Float>({ it.offset }, { Head(it) })) { Head() }
-    // The app's own picker: any file, because a file manager knows an ebook by many types or by none.
+    // The file dialog, over every kind of book the app takes; Android's picker, where it stands in, over any file.
     // One book goes to its form; several picked together are a batch.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.size == 1) Incoming.take(context, uris[0]) else if (uris.size > 1) shiroikuma.sehon.store.Batch.take(context, uris) }
+    val picker = rememberFilesChoice(SkFileKind.BOOK, stringResource(R.string.files_for_books, kindsLine())) { uris -> if (uris.size == 1) Incoming.take(context, uris[0]) else if (uris.size > 1) shiroikuma.sehon.store.Batch.take(context, uris) }
 
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND)).nestedScroll(head.connection)) {
         Row(Modifier.fillMaxWidth().background(SkUi.color(SkRole.BAR_TOP_GROUND)).padding(start = SK_EDGE, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +167,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenUi: () -> Unit) {
             }.padding(start = SK_EDGE, end = SK_EDGE, top = 6.dp, bottom = 10.dp),
         ) {
             SkPill(stringResource(R.string.home_open), main = true, opens = true, icon = Icons.Rounded.FileOpen, iconTint = SkUi.color(SkRole.HOME_OPEN_ICON)) {
-                runCatching { picker.launch(arrayOf("*/*")) }
+                picker()
             }
             Text(stringResource(R.string.home_open_note, kindsLine()), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(start = 16.dp + rowIconGutter(), top = 3.dp))
             Incoming.reading?.let { name ->

@@ -3,8 +3,6 @@ package shiroikuma.sehon.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +55,8 @@ import shiroikuma.sehon.sk.ActionRow
 import shiroikuma.sehon.sk.NumberRow
 import shiroikuma.sehon.sk.RowNote
 import shiroikuma.sehon.sk.SectionHeader
-import shiroikuma.sehon.sk.SkBackup
+import shiroikuma.sehon.sk.SkFiles
+import shiroikuma.sehon.sk.rememberDirectoryChoice
 import shiroikuma.sehon.sk.SkDialog
 import shiroikuma.sehon.sk.SkPill
 import shiroikuma.sehon.sk.SkRole
@@ -102,26 +101,25 @@ private fun Section(key: String, title: Int, icon: ImageVector, tint: SkRole, co
 /** The directories: the library the reader reads from, the export directory, and where the original of a repaired book goes. */
 @Composable
 private fun OutputSection() {
-    DirectoryRow(SetText.LIBRARY_DIR, R.string.set_library_dir, R.string.set_library_dir_note, Icons.Rounded.LocalLibrary, SkRole.PLACE_LIBRARY, main = true)
-    DirectoryRow(SetText.EXPORT_DIR, R.string.set_export_dir, R.string.set_export_dir_note, Icons.Rounded.SaveAlt, SkRole.PLACE_EXPORT, main = false)
-    DirectoryRow(SetText.BACKUP_DIR, R.string.set_backup_dir, R.string.set_backup_dir_note, Icons.Rounded.Inventory2, SkRole.ICON_SHARE, main = false)
+    DirectoryRow(SetText.LIBRARY_DIR, R.string.set_library_dir, R.string.set_library_dir_note, R.string.files_for_library, Icons.Rounded.LocalLibrary, SkRole.PLACE_LIBRARY, main = true)
+    DirectoryRow(SetText.EXPORT_DIR, R.string.set_export_dir, R.string.set_export_dir_note, R.string.files_for_export, Icons.Rounded.SaveAlt, SkRole.PLACE_EXPORT, main = false)
+    DirectoryRow(SetText.BACKUP_DIR, R.string.set_backup_dir, R.string.set_backup_dir_note, R.string.files_for_originals, Icons.Rounded.Inventory2, SkRole.ICON_SHARE, main = false)
 }
 
-/** A directory chosen through the system's picker; the right to it is kept across restarts. Unset, the row's explanation is in the warning's red. */
+/** A directory chosen in the file dialog; [what] is the dialog's word for it. The right to one of Android's picker is kept across restarts. Unset, the row's explanation is in the warning's red. */
 @Composable
-private fun DirectoryRow(setting: SetText, label: Int, note: Int, icon: ImageVector, tint: SkRole, main: Boolean) {
+private fun DirectoryRow(setting: SetText, label: Int, note: Int, what: Int, icon: ImageVector, tint: SkRole, main: Boolean) {
     val context = LocalContext.current
     var again by remember { mutableStateOf(0) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree == null) return@rememberLauncherForActivityResult
-        runCatching { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+    val pick = rememberDirectoryChoice(stringResource(what), start = { Settings.value(setting).takeIf { it.isNotEmpty() }?.let(Uri::parse) }) { tree ->
+        if (!SkFiles.isPath(tree)) runCatching { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         Settings.set(setting, tree.toString())
         again++
     }
     val granted = again.let { Settings.directory(context, setting) }
-    val shown = granted?.let { SkBackup.directoryName(it.toString()) } ?: stringResource(R.string.set_dir_unset)
+    val shown = granted?.let { SkFiles.label(it.toString()) } ?: stringResource(R.string.set_dir_unset)
     ActionRow(stringResource(label, shown), icon, tint, description = stringResource(note), descriptionWarns = granted == null, main = main, opens = true, find = stringResource(label, "").trim().trimEnd(':', '：')) {
-        runCatching { picker.launch(Settings.value(setting).takeIf { it.isNotEmpty() }?.let(Uri::parse)) }
+        pick()
     }
 }
 

@@ -19,6 +19,7 @@ class SehonApp : Application() {
     override fun onCreate() {
         super.onCreate()
         SkUi.init(this)
+        shiroikuma.sehon.sk.SkTagStore.load(this)
         Settings.init(this)
         MadeBooks.init(this)
         Library.init(this)

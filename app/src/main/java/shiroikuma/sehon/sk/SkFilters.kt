@@ -32,9 +32,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -280,6 +282,11 @@ class FilterHeadState internal constructor(val screen: String) {
         if (moved) save()
     }
 
+    /** A tap on [item]. The chip sees the lifting finger before the drag does: one that was held and never moved says what it does. */
+    internal fun tapped(item: FilterItem) {
+        if (dragKey == null) item.onToggle() else { val held = ghost; cancel(); help = held }
+    }
+
     internal fun cancel() {
         dragKey = null; dragZone = null; ghost = null; ghostHeading = null
         layout = FilterLayout.read(SkUi.filterLayout, screen)
@@ -384,9 +391,9 @@ fun FilterShareBar(states: List<FilterState>, chosen: String?, onChoose: (String
     }
 }
 
-/** A filter chip, or a token in the row (with ✕). Outlined, never filled; on = thick, bold, glow. */
+/** A filter chip, or a token in the row (with ✕). Outlined, never filled; on = thick, bold, glow. [wraps]: it stands where lines wrap. */
 @Composable
-fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null, closable: Boolean = false, onLongClick: (() -> Unit)? = null) {
+fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null, closable: Boolean = false, wraps: Boolean = false, onLongClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(50)
     val accent = SkUi.color(SkRole.FILTER_ON)
     val frame = when {
@@ -406,8 +413,9 @@ fun FilterChip(label: String, color: Color, on: Boolean, onClick: () -> Unit, mo
         }
         Text(
             label, color = if (on) color else SkUi.color(SkRole.LIST_PRIMARY), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-            // A label is never cut: one too long for the row goes on in a second line, inside the chip.
-            fontSize = (SkUi.size(SkSize.LABEL_SIZE) - 2).sp, modifier = Modifier.weight(1f, fill = false),
+            // A label is never cut. Where lines wrap, one too long for the line goes on in a second line, inside the chip. In a row
+            // that scrolls sideways there is no width to take a share of: a weight there leaves the label none at all.
+            fontSize = (SkUi.size(SkSize.LABEL_SIZE) - 2).sp, softWrap = wraps, maxLines = if (wraps) Int.MAX_VALUE else 1, modifier = if (wraps) Modifier.weight(1f, fill = false) else Modifier,
         )
         if (count != null) {
             Spacer(Modifier.width(8.dp))
@@ -434,7 +442,7 @@ fun pinnedItems(head: FilterHeadState, groups: List<FilterGroup>): List<FilterIt
  * small ✕ that clears every filter while one is on; at the right the fold button, with the number of things that are on.
  */
 @Composable
-fun FilterRow(head: FilterHeadState, tokens: List<FilterItem>, groups: List<FilterGroup>, found: Int, total: Int, onClear: () -> Unit, modifier: Modifier = Modifier) {
+fun FilterRow(head: FilterHeadState, tokens: List<FilterItem>, groups: List<FilterGroup>, found: Int, total: Int, onClear: () -> Unit, modifier: Modifier = Modifier, none: Int = R.string.filter_none_on) {
     val density = LocalDensity.current.density
     val haptic = LocalHapticFeedback.current
     val pinned = pinnedItems(head, groups)
@@ -448,12 +456,12 @@ fun FilterRow(head: FilterHeadState, tokens: List<FilterItem>, groups: List<Filt
                 pinned.isNotEmpty() -> pinned.forEach { item ->
                     key(item.key) {
                         FilterChip(
-                            item.label, item.color, on = false, onClick = item.onToggle, icon = item.icon, count = item.count,
+                            item.label, item.color, on = false, onClick = { head.tapped(item) }, icon = item.icon, count = item.count,
                             modifier = Modifier.draggableFilter(head, ZONE_ROW, item.key, item, null, density) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                         )
                     }
                 }
-                else -> Text(stringResource(R.string.filter_none_on), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp)
+                else -> Text(stringResource(none), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp)
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -467,6 +475,17 @@ fun FilterRow(head: FilterHeadState, tokens: List<FilterItem>, groups: List<Filt
         FoldButton(open = head.open, badge = tokens.size, onClick = { head.toggle() })
         Spacer(Modifier.width(4.dp))
     }
+}
+
+/** 族: the sister apps only. The round button at the left of every screen that lists apps; its sign is the same in every language. */
+@Composable
+fun FilterFamily(on: Boolean, onClick: () -> Unit) {
+    val accent = SkUi.color(SkRole.FILTER_ON); val says = stringResource(R.string.filter_sister_apps)
+    Box(
+        Modifier.size(40.dp).glow(SkUi.color(SkRole.FILTER_GLOW), on, 20.dp, glowStrength).clip(CircleShape).border(BorderStroke(if (on) thick else thin, if (on) accent else SkUi.color(SkRole.FILTER_OFF)), CircleShape)
+            .toggleable(on, role = Role.Switch) { onClick() }.semantics { contentDescription = says },
+        contentAlignment = Alignment.Center,
+    ) { Text("族", color = accent, fontSize = 18.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
 }
 
 @Composable
@@ -522,7 +541,7 @@ fun FilterFoldUnder(head: FilterHeadState, groups: List<FilterGroup>, onClear: (
                     val chip: @Composable (FilterItem) -> Unit = { item ->
                         key(item.key) {
                             FilterChip(
-                                item.label, item.color, item.on, item.onToggle, icon = item.icon, count = item.count,
+                                item.label, item.color, item.on, { head.tapped(item) }, icon = item.icon, count = item.count, wraps = wide,
                                 modifier = if (item.fixed) Modifier.onGloballyPositioned { c -> head.bounds[head.boundsKey(group.key, item.key)] = c.boundsInWindow() }
                                 else Modifier.draggableFilter(head, group.key, item.key, item, null, density) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                             )

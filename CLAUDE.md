@@ -211,10 +211,23 @@ stages are in.
 - **The lookup is the only thing that uses the network**, and only on a tap. No key, no account,
   no contact details in the User-Agent. Whatever permission a library adds beyond `INTERNET`,
   `POST_NOTIFICATIONS`, the batch’s foreground service (`FOREGROUND_SERVICE`,
-  `FOREGROUND_SERVICE_DATA_SYNC`) and `WAKE_LOCK` is removed in the manifest; check with
+  `FOREGROUND_SERVICE_DATA_SYNC`), `WAKE_LOCK` and
+  `MANAGE_EXTERNAL_STORAGE` (the file dialog) is removed in the manifest; check with
   `aapt2 dump permissions` after every change of dependencies. AndroidX Core’s own
   `shiroikuma.sehon.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is no such permission: the app
   declares it for itself, at signature level, and it grants nothing.
+- **Every place on the disk is asked for in the app’s own file dialog, every share goes through its
+  own share dialog** (白い熊, 2026-12-31; the black-yellow-theme skill, “File dialog” and “Share
+  dialog”). `sk/SkFileChoice.kt` is the one way in: `rememberDirectoryChoice`,
+  `rememberSaveChoice`, `rememberFileChoice`, `rememberFilesChoice`; `SkShare.open` the one way
+  out. Nothing else opens a picker or a chooser. Without “All files access”, which is asked for
+  at every start by hand (`SkAccessAtStart`), Android’s picker stands in. The `sk/SkFile*`,
+  `sk/SkShare*` and `sk/SkTag*` files come from 白い熊 走査; the rules of names and searches
+  (`SkTagNames.kt`) are those of 書類管理 and are never changed here.
+- **A directory’s address has two forms**: a real path (`file://`), from the app’s own dialog, and
+  a tree address, from Android’s picker or an earlier build. Whatever touches a book’s file goes
+  through `store/Docs.kt`, which takes both; `DocumentsContract` stands nowhere else but in
+  `sk/SkFiles.kt`.
 - **DRM is detected and refused with an explanation; nothing is circumvented.**
 - **A book that is no EPUB is made into a plain one first, then normalised like any EPUB**
   (`store/Convert.kt`; the kinds are `Convert.KINDS`): a FictionBook by

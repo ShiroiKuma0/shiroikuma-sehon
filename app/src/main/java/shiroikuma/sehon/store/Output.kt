@@ -2,7 +2,6 @@ package shiroikuma.sehon.store
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
 import java.io.File
 import java.time.ZonedDateTime
 import shiroikuma.sehon.core.epub.EpubProblem
@@ -16,6 +15,7 @@ import shiroikuma.sehon.core.pdf.PdfTrouble
 import shiroikuma.sehon.core.pdf.PdfWriter
 import shiroikuma.sehon.diag.Diag
 import shiroikuma.sehon.diag.DiagKind
+import shiroikuma.sehon.sk.SkFiles
 
 /** A directory books are saved into. */
 enum class Place(val key: String, val setting: SetText) {
@@ -67,18 +67,7 @@ object Output {
 
     /** The files that lie in the directory [tree] itself; empty where it cannot be read. */
     fun entries(context: Context, tree: Uri): List<Entry> = runCatching {
-        val parent = DocumentsContract.getTreeDocumentId(tree)
-        val out = ArrayList<Entry>()
-        context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent),
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null,
-        )?.use { c ->
-            while (c.moveToNext()) {
-                if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                out.add(Entry(c.getString(1) ?: continue, DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))))
-            }
-        }
-        out
+        Docs.list(context, tree).filter { !it.directory }.map { Entry(it.name, Docs.uri(tree, it.id)) }
     }.getOrDefault(emptyList())
 
     /**
@@ -161,6 +150,8 @@ object Output {
      */
     fun appendPdf(context: Context, name: String, address: Uri, tagsOnly: Boolean, meta: (BookMeta) -> BookMeta?): Outcome? {
         fun note(line: String) = Diag.note(context, DiagKind.PDF, line)
+        // A real path that is gone would be made anew, empty, by the opening.
+        if (SkFiles.isPath(address) && !Docs.exists(context, address)) return Outcome.Failed("the file is no longer there")
         val descriptor = runCatching { context.contentResolver.openFileDescriptor(address, "rw") }.getOrNull() ?: return Outcome.Failed(NO_ACCESS)
         return descriptor.use { pfd ->
             try {
@@ -218,9 +209,8 @@ object Output {
         if (old.isNotEmpty() && !replace) return Outcome.Exists(name)
         var part: Uri? = null
         return try {
-            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val partName = ".sehon-" + System.currentTimeMillis() + PART
-            part = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", partName) ?: throw java.io.IOException("the directory takes no new file")
+            part = Docs.create(context, tree, partName)
             resolver.openOutputStream(part, "w")!!.use { out -> write(out); out.flush() }
             val written = size(context, part)
             if (written >= 0 && written != total) throw java.io.IOException("$written bytes arrived of $total")
@@ -239,22 +229,22 @@ object Output {
                     part = null
                     return Outcome.Half(name, partName)
                 }
-                runCatching { DocumentsContract.deleteDocument(resolver, part) }
+                runCatching { Docs.delete(context, part) }
                 part = null
-                if (remove != null && remove != existing.uri) runCatching { DocumentsContract.deleteDocument(resolver, remove) }
+                if (remove != null && remove != existing.uri) runCatching { Docs.delete(context, remove) }
                 note("saved in place bytes=$total removed=${remove != null}")
                 return Outcome.Saved(name, existing.uri)
             }
             // A new name in the directory: the book is complete, and gets its name.
-            if (remove != null) runCatching { DocumentsContract.deleteDocument(resolver, remove) }
-            val named = DocumentsContract.renameDocument(resolver, part, name) ?: part
+            if (remove != null) runCatching { Docs.delete(context, remove) }
+            val named = Docs.rename(context, part, name) ?: part
             val final = name(context, named) ?: name
             part = null
             note("saved bytes=$total removed=${remove != null} renamed=${final == name}")
             Outcome.Saved(final, named)
         } catch (e: Exception) {
             note("failed writing: ${e.javaClass.simpleName} ${e.message}")
-            part?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+            part?.let { runCatching { Docs.delete(context, it) } }
             Outcome.Failed(e.message ?: e.javaClass.simpleName)
         }
     }
@@ -274,11 +264,7 @@ object Output {
         return null
     }
 
-    private fun size(context: Context, document: Uri): Long = runCatching {
-        context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L } ?: -1L
-    }.getOrDefault(-1L)
+    private fun size(context: Context, document: Uri): Long = runCatching { Docs.facts(context, document).first }.getOrDefault(-1L)
 
-    private fun name(context: Context, document: Uri): String? = runCatching {
-        context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull()
+    private fun name(context: Context, document: Uri): String? = runCatching { Docs.name(context, document) }.getOrNull()
 }

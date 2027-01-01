@@ -217,7 +217,7 @@ internal fun LibraryList() {
                             if (count == 0 && finding != f.name) return@forEach
                             val l = look(f)
                             val note = stringResource(l.note)
-                            FilterChip(stringResource(l.label), SkUi.color(l.role), finding == f.name, { finding = if (finding == f.name) null else f.name }, icon = l.icon, count = count,
+                            FilterChip(stringResource(l.label), SkUi.color(l.role), finding == f.name, { finding = if (finding == f.name) null else f.name }, icon = l.icon, count = count, wraps = true,
                                 onLongClick = { SkToast.show(note, long = true) })
                         }
                     }

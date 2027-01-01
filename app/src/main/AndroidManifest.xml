@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The notice that stays while a diagnostic recording is on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -13,9 +14,32 @@
     <!-- … and does not stand still while the phone sleeps. Held for the length of such a run alone. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- The app's own file dialog reads and writes the shared storage by real paths. Refused, Android's picker comes instead. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+
     <!-- The reader the books are made for: after a save the app offers to bring it to the front, and must be able to see that it is installed. -->
     <queries>
         <package android:name="shiroikuma.shosekietsuran" />
+        <!-- The apps our own share dialog shows, and those that offer a place inside them as a direct target. -->
+        <!-- The apps whose icon a pill of the share dialog can wear: those that can be started. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND_MULTIPLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="shiroikuma.action.PICK_SHARE_DESTINATION" />
+        </intent>
+        <intent>
+            <action android:name="shiroikuma.action.SEND_TO_DESTINATION" />
+            <data android:mimeType="*/*" />
+        </intent>
     </queries>
 
     <application

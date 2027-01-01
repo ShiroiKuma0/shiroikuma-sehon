@@ -3,7 +3,6 @@ package shiroikuma.sehon.store
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -222,26 +221,20 @@ object LibraryIndex {
                 val table = Settings.languages
                 val found = ArrayList<LibraryBook>()
                 val seen = HashMap<String, String>()
-                // The system hands its list out whole: until it does, nothing is known of how far it is.
-                app.contentResolver.query(
-                    DocumentsContract.buildChildDocumentsUriUsingTree(root, DocumentsContract.getTreeDocumentId(root)),
-                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
-                        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null, signal,
-                )?.use { c ->
-                    val total = c.count
-                    val asked = System.currentTimeMillis() - started
-                    var at = 0
-                    while (c.moveToNext()) {
-                        if (!isActive) throw android.os.OperationCanceledException()
-                        at++
-                        val name = c.getString(1) ?: continue
-                        if (at % 25 == 0 || at == total) progress = Progress(Run.LISTING, at, total, name, started)
-                        if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR || name.startsWith(".") || name.endsWith(Output.PART)) continue
-                        seen[name] = c.getString(0)
-                        found.add(LibraryBook.of(name, if (c.isNull(3)) -1 else c.getLong(3), if (c.isNull(4)) 0 else c.getLong(4), table))
-                    }
-                    Diag.note(app, DiagKind.PDF, "library listing: $total entries, the system's list after $asked ms, read in ${System.currentTimeMillis() - started - asked} ms")
-                } ?: throw IOException("the directory cannot be listed")
+                var asked = 0L
+                var total = 0
+                val all = Docs.list(app, root, signal) { at, of, name ->
+                    if (!isActive) throw android.os.OperationCanceledException()
+                    if (at == 1) asked = System.currentTimeMillis() - started
+                    total = of
+                    if (at % 25 == 0 || at == of) progress = Progress(Run.LISTING, at, of, name, started)
+                }
+                for (item in all) {
+                    if (item.directory || item.name.startsWith(".") || item.name.endsWith(Output.PART)) continue
+                    seen[item.name] = item.id
+                    found.add(LibraryBook.of(item.name, item.size, item.modified, table))
+                }
+                Diag.note(app, DiagKind.PDF, "library listing: $total entries, the system's list after $asked ms, read in ${System.currentTimeMillis() - started - asked} ms")
                 val old = synchronized(lock) { books }.associateBy { it.name }
                 // A file that is as it was keeps what was read from it.
                 val next = found.map { f -> old[f.name]?.takeIf { it.size == f.size && it.modified == f.modified }?.copy(named = f.named) ?: f }.sortedBy { Vocabulary.fold(it.name) }
@@ -272,7 +265,7 @@ object LibraryIndex {
 
     fun uri(name: String): Uri? {
         val root = tree ?: return null
-        return ids[name]?.let { DocumentsContract.buildDocumentUriUsingTree(root, it) }
+        return ids[name]?.let { Docs.uri(root, it) }
     }
 
     /** Whether [book] is still to be opened: not read yet, or of a kind an earlier build did not read. */
@@ -367,7 +360,7 @@ object LibraryIndex {
             val failed = ArrayList<String>()
             for (name in names) {
                 val address = uri(name)
-                val gone = address != null && (runCatching { DocumentsContract.deleteDocument(app.contentResolver, address) }.getOrDefault(false) || !exists(app, address))
+                val gone = address != null && (Docs.delete(app, address) || !Docs.exists(app, address))
                 (if (gone) done else failed).add(name)
             }
             if (done.isNotEmpty()) {
@@ -380,14 +373,6 @@ object LibraryIndex {
             Diag.note(app, DiagKind.PDF, "library delete: ${done.size} deleted of ${names.size}, ${failed.size} not deleted")
             deleted = Deleted(done, failed)
         }
-    }
-
-    /** Whether the directory still holds a file at [address]. Where that cannot be told, it does: a file is never reported deleted on a guess. */
-    private fun exists(context: Context, address: Uri): Boolean = try {
-        context.contentResolver.query(address, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() } ?: true
-    } catch (e: Exception) {
-        // The system says a file is missing with this exception, on its own or inside another.
-        !(e is java.io.FileNotFoundException || e.cause is java.io.FileNotFoundException || e.message.orEmpty().contains("FileNotFoundException"))
     }
 
     /**
@@ -424,9 +409,8 @@ object LibraryIndex {
 
     /** Reads the file [name] at [address] — its size, its date, its metadata — and puts it into the list in place of what the list held under that name. */
     private fun entered(app: Context, name: String, address: Uri) {
-        ids[name] = DocumentsContract.getDocumentId(address)
-        val (size, modified) = app.contentResolver.query(address, arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
-            ?.use { c -> if (c.moveToFirst()) (if (c.isNull(0)) -1L else c.getLong(0)) to (if (c.isNull(1)) 0L else c.getLong(1)) else null } ?: (-1L to 0L)
+        ids[name] = Docs.id(address)
+        val (size, modified) = Docs.facts(app, address)
         var book = LibraryBook.of(name, size, modified, Settings.languages)
         val reading = when (book.kind) {
             BookKind.PDF, BookKind.EPUB, BookKind.DJVU -> runCatching { open(app, name) { BookReader.read(book.kind, PdfChannel(it)) } }.getOrNull()
@@ -535,11 +519,7 @@ object LibraryIndex {
     fun backupInside(context: Context): Boolean {
         val dir = Settings.directory(context, SetText.BACKUP_DIR) ?: return false
         val root = Settings.directory(context, SetText.LIBRARY_DIR) ?: return false
-        return runCatching {
-            val a = DocumentsContract.getTreeDocumentId(dir)
-            val b = DocumentsContract.getTreeDocumentId(root)
-            dir.authority == root.authority && (a == b || a.startsWith(b.trimEnd('/') + "/") || (b.endsWith(":") && a.startsWith(b)))
-        }.getOrDefault(true)
+        return Docs.inside(dir, root)
     }
 
     /**

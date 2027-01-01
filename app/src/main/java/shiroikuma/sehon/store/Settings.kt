@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateMapOf
 import shiroikuma.sehon.core.meta.FileName
 import shiroikuma.sehon.core.meta.LanguageCodes
+import shiroikuma.sehon.sk.SkFiles
 import shiroikuma.sehon.sk.SkUi
 
 /** A setting that is on or off. */
@@ -37,8 +38,8 @@ enum class SetNumber(val key: String, val default: Int, val min: Int, val max: I
 /** A setting that is a text. */
 enum class SetText(val key: String, val default: String) {
     /**
-     * The export directory: any directory books are saved into, as the tree address the system's
-     * directory picker gave. Its key is the one the single output directory had before there were two.
+     * The export directory: any directory books are saved into, as a path or as the tree address
+     * Android's picker gave ([SkFiles]). Its key is the one the single output directory had before there were two.
      */
     EXPORT_DIR("output_dir", ""),
     /** The library directory: the one the reader reads its books from. */
@@ -95,6 +96,8 @@ object Settings {
     fun directory(context: Context, text: SetText): Uri? {
         val stored = value(text).takeIf { it.isNotEmpty() } ?: return null
         val tree = runCatching { Uri.parse(stored) }.getOrNull() ?: return null
+        // A real path: the app may write there while it has the access to all files.
+        if (SkFiles.isPath(tree)) return tree.takeIf { SkFiles.allowed && java.io.File(tree.path.orEmpty()).isDirectory }
         return tree.takeIf { context.contentResolver.persistedUriPermissions.any { p -> p.uri == tree && p.isWritePermission } }
     }
 }

@@ -1,5 +1,31 @@
 # 白い熊 製本 — changelog
 
+## 0.6.0+000 — 2026-12-31
+
+### 白い熊 製本
+
+- **Our own file dialog for every place on the disk** (白い熊, 2026-12-31: “the only one and
+  mandatory for all our sister apps”): opening one book or several, a cover’s picture, a
+  font, a backup and the tag list; the Library, Export and Backup directories, the backup’s
+  directory and the export of the diagnostics. Five looks, the order, hidden files, the
+  places, a path to be typed, and the grip of a long list.
+  - Its search looks into every directory below the open one: by name, by tags, codes and
+    years behind “ -- ”, or by a regular expression, with the filters over what is found.
+  - Section “File dialog” on the UI page: the access, the tag list all apps share, the colours.
+- **“All files access” is asked for when the app is started by hand and does not have it**
+  (白い熊: “this should be checked on app's start”). “Not now” goes on with Android’s picker, and
+  the next start asks again. A start with a book from another app does not ask.
+- **The directories may be real paths** (`store/Docs.kt`). Directories chosen in an earlier build
+  go on working as they are.
+- **Our own share dialog** for the recorded diagnostics, the one thing the app shares: pills to
+  be ordered, hidden and edited (name, icon, colours), and direct targets inside other apps.
+  Section “Share dialog” on the UI page. The arrangement travels in Export / Import.
+  A pill’s icon can be any app’s icon or any picture; its colour picker has RGB sliders and shows
+  the pill as it will look.
+- **The colour picker** has a field for the colour’s number and keeps its preview in sight.
+- A filter chip held with a still finger says what it does and no longer switches its filter
+  (found by the 空中線 chat).
+
 ## 0.5.0+000 — 2026-12-29
 
 ### 白い熊 製本
